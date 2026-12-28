@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290031">
+<html lang="ar" dir="rtl" data-build="202612290052">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1123,7 +1123,11 @@ new GLTFLoader().load(GLB_URL, (g) => {
     if (o.isMesh){
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
-      ms.forEach(m => { if (m) m.envMapIntensity = .75; });
+      ms.forEach(m => { if (m){
+        m.envMapIntensity = .55;
+        m.roughness = Math.min(1, (m.roughness === undefined ? .8 : m.roughness) + .15);
+        if (m.color) m.color.multiplyScalar(.62);   // tactical gear, not a pale mannequin
+      }});
     }
     if (o.isBone) glbBones[o.name] = o;
   });
@@ -1150,8 +1154,8 @@ new GLTFLoader().load(GLB_URL, (g) => {
 }, undefined, (e) => console.warn('opponent glb failed', e));
 
 /* raise the arms into a two-handed aim, override the clip every frame */
-const GLB_AIM_POSE = false;
-const AIM = { armX: -1.32, armY: .22, armZ: .12, foreX: -.30, foreY: -.18, handX: .10, handY: 0, handZ: 0 };
+const GLB_AIM_POSE = true;
+const AIM = { armX: -1.15, armY: .35, armZ: -.05, foreX: -.80, foreY: -.18, handX: .10, handY: 0, handZ: 0 };
 function poseOppArms(){
   if (!glbReady) return;
   const B = glbBones;
@@ -1391,6 +1395,21 @@ function headWorld(){
 function bodyWorld(){
   return new THREE.Vector3(REMOTE.pos.x, 1.05, REMOTE.pos.z);
 }
+/* ray vs vertical capsule (feet at base, head at top); distance or Infinity */
+function rayCapsule(origin, dir, base, y0, y1, r){
+  const ax = base.x, az = base.z;
+  // closest approach between the ray and the vertical segment x=ax,z=az, y in [y0,y1]
+  let best = Infinity;
+  const steps = 24;
+  for (let i = 0; i <= steps; i++){
+    const y = y0 + (y1 - y0) * (i / steps);
+    const d = raySphere(origin, dir, tmpV2.set(ax, y, az), r);
+    if (d < best) best = d;
+  }
+  return best;
+}
+const tmpV2 = new THREE.Vector3();
+
 /* ray vs sphere; returns distance or Infinity */
 function raySphere(origin, dir, center, r){
   const oc = tmpV.subVectors(center, origin);
@@ -1423,7 +1442,7 @@ function fire(){
   recoilPitch = Math.min(.075, recoilPitch + .012);
 
   // direction with spread
-  const spread = (input.ads ? .0035 : .011) + (P.speed > 4 ? .012 : P.speed > .5 ? .005 : 0);
+  const spread = (input.ads ? .0016 : .0055) + (P.speed > 4 ? .007 : P.speed > .5 ? .003 : 0);
   const dir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
   dir.x += rand(-spread, spread); dir.y += rand(-spread, spread); dir.z += rand(-spread, spread) * .2;
   dir.normalize();
@@ -1451,8 +1470,8 @@ function fire(){
       hitOpp = true;
       head = oh[0].point.y - (oppChar.position.y) > 1.42;
     } else {
-      const dh = raySphere(origin, dir, headWorld(), .20);
-      const db = raySphere(origin, dir, bodyWorld(), .42);
+      const dh = raySphere(origin, dir, headWorld(), .22);
+      const db = rayCapsule(origin, dir, REMOTE.pos, .35, 1.66, .34);
       if (dh < oppDist){ oppDist = dh; hitOpp = true; head = true; }
       if (db < oppDist){ oppDist = db; hitOpp = true; head = false; }
     }
