@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290108">
+<html lang="ar" dir="rtl" data-build="202612290120">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -279,6 +279,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* ============================================================
    helpers
@@ -474,6 +475,7 @@ const DPR = window.devicePixelRatio || 1;
 let quality = 0;
 renderer.setPixelRatio(Math.min(DPR, IS_MOBILE ? 1.25 : 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+let ENV_TEX = null;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.34;
 renderer.shadowMap.enabled = !IS_MOBILE;
@@ -815,6 +817,8 @@ function buildArena(){
   /* ---------- global lights ---------- */
   scene.add(new THREE.AmbientLight(0x9fb6c9, 1.32));
   scene.add(new THREE.HemisphereLight(0xc8e2f6, 0x3a3a34, 1.38));
+  const rim = new THREE.DirectionalLight(0x7fb6e8, .85);
+  rim.position.set(10, 9, -14); scene.add(rim);
   const dir = new THREE.DirectionalLight(0xe6f0fa, 1.45);
   dir.position.set(-14, 22, 12);
   dir.castShadow = !IS_MOBILE;
@@ -840,12 +844,49 @@ buildArena();
 /* ============================================================
    materials for characters + weapons
    ============================================================ */
+/* ---- procedural surface detail: leather grain + scratched metal ---- */
+function grainTex(size, cell, lo, hi, streak){
+  const c = cvs(size, size), x = c.getContext('2d');
+  x.fillStyle = 'rgb(' + lo + ',' + lo + ',' + lo + ')'; x.fillRect(0, 0, size, size);
+  const img = x.getImageData(0, 0, size, size), d = img.data;
+  for (let i = 0; i < d.length; i += 4){
+    const v = lo + Math.random() * (hi - lo);
+    d[i] = d[i+1] = d[i+2] = v;
+  }
+  x.putImageData(img, 0, 0);
+  if (streak){
+    x.globalAlpha = .5;
+    for (let i = 0; i < 90; i++){
+      x.strokeStyle = Math.random() > .5 ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.5)';
+      x.lineWidth = Math.random() * 1.6 + .3;
+      const y = Math.random() * size;
+      x.beginPath(); x.moveTo(0, y); x.lineTo(size, y + (Math.random() - .5) * 8); x.stroke();
+    }
+    x.globalAlpha = 1;
+  } else {
+    // pebbled grain
+    for (let i = 0; i < size * 3; i++){
+      const r = Math.random() * cell + .6;
+      x.fillStyle = 'rgba(' + (Math.random() > .5 ? '255,255,255' : '0,0,0') + ',.22)';
+      x.beginPath(); x.arc(Math.random() * size, Math.random() * size, r, 0, 6.284); x.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const LEATHER_BUMP = grainTex(128, 2.2, 96, 168, false);
+const METAL_BUMP   = grainTex(256, 1.0, 120, 152, true);
+LEATHER_BUMP.repeat.set(3, 3);
+METAL_BUMP.repeat.set(2, 2);
+
 const MAT = {
-  gunMetal: new THREE.MeshStandardMaterial({ color: 0x2a2f35, metalness: .85, roughness: .30, envMapIntensity: 1.25 }),
-  gunDark:  new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: .6, roughness: .42, envMapIntensity: .8 }),
-  gunPoly:  new THREE.MeshStandardMaterial({ color: 0x4a4034, metalness: .25, roughness: .62, envMapIntensity: .6 }),
-  glove:    new THREE.MeshStandardMaterial({ color: 0x3c3f3a, metalness: .08, roughness: .86, envMapIntensity: .45 }),
-  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x4e5148, metalness: .10, roughness: .78, envMapIntensity: .5 }),
+  gunMetal: new THREE.MeshStandardMaterial({ color: 0x4b535d, metalness: .78, roughness: .26, envMapIntensity: 1.5, bumpMap: METAL_BUMP, bumpScale: .0022 }),
+  gunDark:  new THREE.MeshStandardMaterial({ color: 0x262b31, metalness: .55, roughness: .40, envMapIntensity: 1.1 }),
+  gunPoly:  new THREE.MeshStandardMaterial({ color: 0x4a4034, metalness: .25, roughness: .62, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .003 }),
+  glove:    new THREE.MeshStandardMaterial({ color: 0x5b4a37, metalness: .05, roughness: .86, envMapIntensity: .55, bumpMap: LEATHER_BUMP, bumpScale: .006 }),
+  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x6e5c45, metalness: .06, roughness: .78, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .005 }),
+  gloveDark:new THREE.MeshStandardMaterial({ color: 0x3a2f24, metalness: .05, roughness: .90, envMapIntensity: .4, bumpMap: LEATHER_BUMP, bumpScale: .004 }),
   skin:     new THREE.MeshStandardMaterial({ color: 0x9a6a4c, metalness: 0, roughness: .78 }),
   hair:     new THREE.MeshStandardMaterial({ color: 0x14100e, metalness: 0, roughness: .95 }),
   sleeve:   new THREE.MeshStandardMaterial({ color: 0x2a3138, metalness: .06, roughness: .92 }),
@@ -965,12 +1006,12 @@ const vmRig = new THREE.Group();
 vmRig.scale.setScalar(.62);
 vmRoot.add(vmRig);
 vmScene.add(vmRoot);
-vmScene.add(new THREE.AmbientLight(0xa8bccd, 1.35));
-const vmKey = new THREE.DirectionalLight(0xfff2e2, 3.0);
+vmScene.add(new THREE.AmbientLight(0xa8bccd, .85));
+const vmKey = new THREE.DirectionalLight(0xfff2e2, 1.8);
 vmKey.position.set(-.9, 1.2, 1.1); vmScene.add(vmKey);
-const vmFill = new THREE.DirectionalLight(0x8fc0ea, 1.3);
+const vmFill = new THREE.DirectionalLight(0x8fc0ea, .7);
 vmFill.position.set(1.5, -.4, .6); vmScene.add(vmFill);
-const vmRim = new THREE.DirectionalLight(0xffc98a, 1.6);
+const vmRim = new THREE.DirectionalLight(0xffc98a, .9);
 vmRim.position.set(.3, .1, -1.3); vmScene.add(vmRim);
 const vmFlashLight = new THREE.PointLight(0xffcf8a, 0, 2.2, 2);
 vmFlashLight.position.set(0, .05, -.35); vmRig.add(vmFlashLight);
@@ -979,38 +1020,47 @@ const vmGun = makePistol();
 vmRig.add(vmGun);
 const vmSlide = vmGun.userData.slide;
 
-/* shooting hand: a gloved fist on the camera-visible side of the grip */
+/* shooting hand: leather glove wrapping the grip, back of hand to camera */
 const rightHand = new THREE.Group();
-rightHand.add(bx(.030, .048, .036, MAT.glove, -.020, -.040, .060, -.20));         // palm
-rightHand.add(blob(.015, .016, .015, MAT.gloveHi, -.020, -.014, .046, -.20));     // web / thumb base
-// knuckles facing the camera
-for (let i = 0; i < 4; i++)
-  rightHand.add(blob(.010, .010, .008, MAT.gloveHi, -.022, -.022 - i * .0125, .026, 0));
-// fingers curling round the front strap (they read as the grip line from the side)
+const FY = [-.010, -.030, -.050, -.070];
+// one rounded mass for the back of the hand, hugging the grip's left panel
+rightHand.add(blob(.0165, .0385, .0255, MAT.glove, -.0205, -.041, .055, -.20));
+rightHand.add(blob(.0135, .0200, .0180, MAT.glove, -.0180, -.008, .050, -.20));   // web, up to the frame
+// knuckle ridges running forward (elongated, merged into the mass)
 for (let i = 0; i < 4; i++){
-  const y = -.020 - i * .0125;
-  rightHand.add(seg([-.026, y, .030], [.000, y - .002, .014], .0080, MAT.glove));
-  rightHand.add(seg([.000, y - .002, .014], [.016, y - .003, .022], .0076, MAT.gloveHi));
+  const y = FY[i];
+  rightHand.add(blob(.0090, .0072, .0165, MAT.gloveHi, -.0240, y, .0455, -.20));
+  rightHand.add(seg([-.0260, y, .032], [-.0230, y - .002, .010], .0070, MAT.gloveHi));
+  rightHand.add(seg([-.0230, y - .002, .010], [-.0080, y - .004, .001], .0066, MAT.glove));
 }
-rightHand.add(seg([-.020, -.014, .032], [.000, .004, -.004], .0088, MAT.glove));  // thumb
-// forearm from the bottom-right corner, with a cuff
-rightHand.add(seg([-.014, -.066, .064], [.048, -.116, .140], .0195, MAT.glove));
-rightHand.add(blob(.023, .013, .023, MAT.sleeve, .050, -.120, .144, -.5));
-rightHand.add(seg([.048, -.116, .140], [.110, -.200, .250], .0270, MAT.sleeve));
+// thumb laid along the frame's left side
+rightHand.add(seg([-.0230, -.006, .048], [-.0235, .000, .020], .0090, MAT.gloveHi));
+rightHand.add(seg([-.0235, .000, .020], [-.0180, .007, -.006], .0082, MAT.gloveHi));
+rightHand.add(blob(.0082, .0072, .0092, MAT.glove, -.0150, .009, -.016, 0));
+// wrist, strap and sleeve
+rightHand.add(seg([-.0205, -.072, .062], [-.0275, -.114, .100], .0182, MAT.glove));
+rightHand.add(bx(.040, .014, .044, MAT.gloveDark, -.0290, -.117, .103, -.20));
+rightHand.add(blob(.026, .015, .026, MAT.sleeve, -.0320, -.127, .112, -.5));
+rightHand.add(seg([-.0320, -.127, .112], [-.0600, -.198, .204], .0250, MAT.sleeve));
+rightHand.position.set(0, .034, -.016);
+rightHand.scale.setScalar(.94);
 vmRig.add(rightHand);
 
-/* support hand cupping it from the left */
+/* support hand cupping over the shooting hand from below-left */
 const leftHand = new THREE.Group();
-leftHand.add(bx(.026, .044, .032, MAT.glove, -.034, -.052, .052, -.20));
+leftHand.add(blob(.0150, .0300, .0230, MAT.glove, -.0385, -.058, .058, -.20));
 for (let i = 0; i < 4; i++){
-  const y = -.030 - i * .0125;
-  leftHand.add(seg([-.040, y, .034], [-.012, y - .003, .018], .0080, MAT.glove));
-  leftHand.add(seg([-.012, y - .003, .018], [.004, y - .004, .014], .0076, MAT.gloveHi));
+  const y = FY[i] - .008;
+  leftHand.add(blob(.0084, .0066, .0145, MAT.gloveHi, -.0415, y, .048, -.20));
+  leftHand.add(seg([-.0435, y, .036], [-.0380, y - .003, .012], .0066, MAT.gloveHi));
 }
-leftHand.add(seg([-.034, -.030, .030], [-.010, -.006, .000], .0086, MAT.glove));
-leftHand.add(seg([-.030, -.078, .058], [-.076, -.128, .134], .0190, MAT.glove));
-leftHand.add(blob(.022, .013, .022, MAT.sleeve, -.078, -.132, .138, -.5));
-leftHand.add(seg([-.076, -.128, .134], [-.132, -.212, .244], .0265, MAT.sleeve));
+leftHand.add(seg([-.0340, -.026, .044], [-.0150, -.004, .016], .0080, MAT.gloveHi));  // thumb over
+leftHand.add(seg([-.0385, -.086, .064], [-.0700, -.144, .142], .0180, MAT.glove));
+leftHand.add(bx(.036, .013, .040, MAT.gloveDark, -.0720, -.147, .145, -.20));
+leftHand.add(blob(.024, .014, .024, MAT.sleeve, -.0760, -.156, .154, -.5));
+leftHand.add(seg([-.0760, -.156, .154], [-.1040, -.232, .246], .0245, MAT.sleeve));
+leftHand.position.set(0, .030, -.012);
+leftHand.scale.setScalar(.94);
 vmRig.add(leftHand);
 
 /* muzzle flash sprite */
@@ -1134,9 +1184,17 @@ new GLTFLoader().load(GLB_URL, (g) => {
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       ms.forEach(m => { if (m){
-        m.envMapIntensity = .55;
-        m.roughness = Math.min(1, (m.roughness === undefined ? .8 : m.roughness) + .15);
-        if (m.color) m.color.multiplyScalar(.80);   // tactical gear, not a pale mannequin
+        m.envMapIntensity = 1.0;
+        m.roughness = .82;
+        m.metalness = .12;
+        if (m.map){ m.map.anisotropy = 8; m.map.needsUpdate = true; }
+        if (m.color) m.color.setHex(0x9a9585);        // tactical tan, keeps the texture detail
+        if (o.name && /visor/i.test(o.name)){
+          m.color.setHex(0x2a3340);
+          m.emissive = new THREE.Color(0x2f6f8a);
+          m.emissiveIntensity = .55;
+          m.metalness = .5; m.roughness = .25;
+        }
       }});
     }
     if (o.isBone) glbBones[o.name] = o;
@@ -1518,7 +1576,7 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.044, -.132, -.410),
+  hip: new THREE.Vector3(.034, -.112, -.330),
   ads: new THREE.Vector3(.0, -.058, -.315),
   scale: .90, rotX: -.02, rotY: .115, rotZ: -.02
 };
@@ -2251,6 +2309,16 @@ function watchPerf(dt){
   }
 }
 applyQuality(0);
+
+/* one small environment map: metals and armour read as material instead of flat paint */
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  ENV_TEX = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+  scene.environment = ENV_TEX;
+  vmScene.environment = ENV_TEX;
+  pmrem.dispose();
+} catch (e) { console.warn('env map failed', e); }
 
 window.WAR = {
   quality: () => quality, setQuality: applyQuality,
