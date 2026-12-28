@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290120">
+<html lang="ar" dir="rtl" data-build="202612290132">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -884,9 +884,9 @@ const MAT = {
   gunMetal: new THREE.MeshStandardMaterial({ color: 0x4b535d, metalness: .78, roughness: .26, envMapIntensity: 1.5, bumpMap: METAL_BUMP, bumpScale: .0022 }),
   gunDark:  new THREE.MeshStandardMaterial({ color: 0x262b31, metalness: .55, roughness: .40, envMapIntensity: 1.1 }),
   gunPoly:  new THREE.MeshStandardMaterial({ color: 0x4a4034, metalness: .25, roughness: .62, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .003 }),
-  glove:    new THREE.MeshStandardMaterial({ color: 0x5b4a37, metalness: .05, roughness: .86, envMapIntensity: .55, bumpMap: LEATHER_BUMP, bumpScale: .006 }),
-  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x6e5c45, metalness: .06, roughness: .78, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .005 }),
-  gloveDark:new THREE.MeshStandardMaterial({ color: 0x3a2f24, metalness: .05, roughness: .90, envMapIntensity: .4, bumpMap: LEATHER_BUMP, bumpScale: .004 }),
+  glove:    new THREE.MeshStandardMaterial({ color: 0x413931, metalness: .05, roughness: .88, envMapIntensity: .55, bumpMap: LEATHER_BUMP, bumpScale: .006 }),
+  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x4e453a, metalness: .06, roughness: .80, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .005 }),
+  gloveDark:new THREE.MeshStandardMaterial({ color: 0x2a241d, metalness: .05, roughness: .92, envMapIntensity: .4, bumpMap: LEATHER_BUMP, bumpScale: .004 }),
   skin:     new THREE.MeshStandardMaterial({ color: 0x9a6a4c, metalness: 0, roughness: .78 }),
   hair:     new THREE.MeshStandardMaterial({ color: 0x14100e, metalness: 0, roughness: .95 }),
   sleeve:   new THREE.MeshStandardMaterial({ color: 0x2a3138, metalness: .06, roughness: .92 }),
@@ -977,15 +977,15 @@ function makePistol(){
   g.add(bx(.004, .010, .010, MAT.gunMetal, SW/2 + .001, .026, .012));
 
   /* ---- grip ---- */
-  g.add(bx(.027, .102, .049, MAT.gunPoly, 0, -.045, .043, -.20));
-  g.add(bx(.0295, .074, .036, MAT.gunDark, 0, -.043, .043, -.20));   // grip panels
-  g.add(bx(.024, .092, .010, MAT.gunDark, 0, -.046, .064, -.20));    // backstrap
-  g.add(bx(.031, .011, .056, MAT.gunDark, 0, -.099, .061, -.20));    // magwell flare
-  g.add(bx(.026, .008, .040, MAT.gunMetal, 0, -.106, .064, -.20));   // magazine base plate
+  g.add(bx(.027, .082, .049, MAT.gunPoly, 0, -.036, .043, -.20));
+  g.add(bx(.0295, .058, .036, MAT.gunDark, 0, -.035, .043, -.20));   // grip panels
+  g.add(bx(.024, .074, .010, MAT.gunDark, 0, -.038, .064, -.20));    // backstrap
+  g.add(bx(.031, .011, .056, MAT.gunDark, 0, -.081, .061, -.20));    // magwell flare
+  g.add(bx(.026, .008, .040, MAT.gunMetal, 0, -.088, .064, -.20));   // magazine base plate
   // stippling dots on the panels
   for (let i = 0; i < 14; i++){
     const t = i / 14;
-    g.add(bx(.0015, .003, .003, MAT.gunDark, .0155, -.020 - t * .055, .036 + t * .012, -.20));
+    g.add(bx(.0015, .003, .003, MAT.gunDark, .0155, -.018 - t * .045, .036 + t * .012, -.20));
   }
 
   /* ---- weapon light under the rail ---- */
@@ -1020,47 +1020,29 @@ const vmGun = makePistol();
 vmRig.add(vmGun);
 const vmSlide = vmGun.userData.slide;
 
-/* shooting hand: leather glove wrapping the grip, back of hand to camera */
+/* shooting hand: one continuous gloved fist and wrist on the grip, forearm leaves the frame */
 const rightHand = new THREE.Group();
-const FY = [-.010, -.030, -.050, -.070];
-// one rounded mass for the back of the hand, hugging the grip's left panel
-rightHand.add(blob(.0165, .0385, .0255, MAT.glove, -.0205, -.041, .055, -.20));
-rightHand.add(blob(.0135, .0200, .0180, MAT.glove, -.0180, -.008, .050, -.20));   // web, up to the frame
-// knuckle ridges running forward (elongated, merged into the mass)
-for (let i = 0; i < 4; i++){
-  const y = FY[i];
-  rightHand.add(blob(.0090, .0072, .0165, MAT.gloveHi, -.0240, y, .0455, -.20));
-  rightHand.add(seg([-.0260, y, .032], [-.0230, y - .002, .010], .0070, MAT.gloveHi));
-  rightHand.add(seg([-.0230, y - .002, .010], [-.0080, y - .004, .001], .0066, MAT.glove));
+rightHand.add(blob(.0182, .0475, .0305, MAT.glove, -.0185, -.040, .052, -.20));   // fist mass
+// fingers: three shallow grooves on the near face, no bumps on the silhouette
+for (let i = 0; i < 3; i++){
+  const y = -.0280 - i * .0165;
+  rightHand.add(seg([-.0335, y, .052], [-.0310, y - .002, .014], .0024, MAT.gloveDark));
 }
 // thumb laid along the frame's left side
-rightHand.add(seg([-.0230, -.006, .048], [-.0235, .000, .020], .0090, MAT.gloveHi));
-rightHand.add(seg([-.0235, .000, .020], [-.0180, .007, -.006], .0082, MAT.gloveHi));
-rightHand.add(blob(.0082, .0072, .0092, MAT.glove, -.0150, .009, -.016, 0));
-// wrist, strap and sleeve
-rightHand.add(seg([-.0205, -.072, .062], [-.0275, -.114, .100], .0182, MAT.glove));
-rightHand.add(bx(.040, .014, .044, MAT.gloveDark, -.0290, -.117, .103, -.20));
-rightHand.add(blob(.026, .015, .026, MAT.sleeve, -.0320, -.127, .112, -.5));
-rightHand.add(seg([-.0320, -.127, .112], [-.0600, -.198, .204], .0250, MAT.sleeve));
-rightHand.position.set(0, .034, -.016);
-rightHand.scale.setScalar(.94);
+rightHand.add(seg([-.0300, -.006, .048], [-.0265, .001, .014], .0080, MAT.glove));
+rightHand.add(seg([-.0265, .001, .014], [-.0180, .007, -.008], .0070, MAT.glove));
+// wrist and forearm as one taper, so there is no waist between hand and arm
+rightHand.add(seg([-.0195, -.052, .050], [-.0300, -.132, .102], .0210, MAT.glove));
+rightHand.add(bx(.038, .012, .042, MAT.gloveDark, -.0300, -.134, .104, -.20));    // strap
+rightHand.add(seg([-.0305, -.138, .106], [-.0470, -.235, .190], .0250, MAT.sleeve));
+rightHand.position.set(.003, -.024, .010);
+rightHand.scale.setScalar(.80);
 vmRig.add(rightHand);
 
-/* support hand cupping over the shooting hand from below-left */
+/* support hand stays behind the pistol, only the cuff shows */
 const leftHand = new THREE.Group();
-leftHand.add(blob(.0150, .0300, .0230, MAT.glove, -.0385, -.058, .058, -.20));
-for (let i = 0; i < 4; i++){
-  const y = FY[i] - .008;
-  leftHand.add(blob(.0084, .0066, .0145, MAT.gloveHi, -.0415, y, .048, -.20));
-  leftHand.add(seg([-.0435, y, .036], [-.0380, y - .003, .012], .0066, MAT.gloveHi));
-}
-leftHand.add(seg([-.0340, -.026, .044], [-.0150, -.004, .016], .0080, MAT.gloveHi));  // thumb over
-leftHand.add(seg([-.0385, -.086, .064], [-.0700, -.144, .142], .0180, MAT.glove));
-leftHand.add(bx(.036, .013, .040, MAT.gloveDark, -.0720, -.147, .145, -.20));
-leftHand.add(blob(.024, .014, .024, MAT.sleeve, -.0760, -.156, .154, -.5));
-leftHand.add(seg([-.0760, -.156, .154], [-.1040, -.232, .246], .0245, MAT.sleeve));
-leftHand.position.set(0, .030, -.012);
-leftHand.scale.setScalar(.94);
+leftHand.add(seg([-.0460, -.150, .086], [-.0700, -.226, .160], .0215, MAT.sleeve));
+leftHand.position.set(0, -.050, .008);
 vmRig.add(leftHand);
 
 /* muzzle flash sprite */
@@ -1576,7 +1558,7 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.034, -.112, -.330),
+  hip: new THREE.Vector3(.034, -.088, -.330),
   ads: new THREE.Vector3(.0, -.058, -.315),
   scale: .90, rotX: -.02, rotY: .115, rotZ: -.02
 };
