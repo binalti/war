@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290025">
+<html lang="ar" dir="rtl" data-build="202612290031">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1465,7 +1465,7 @@ function fire(){
     const point = origin.clone().addScaledVector(dir, oppDist);
     tracer(muzzleWorld, point);
     sparks(point, 7, dir.clone().negate(), bloodMat);
-    const dmg = head ? 58 : 22;
+    const dmg = 15;   // 7 hits kill (7 x 15 = 105), the 8th is never needed
     hitMarker(head);
     sfx.hit();
     netSend({ t:'hit', d: dmg, hd: head ? 1 : 0 });
