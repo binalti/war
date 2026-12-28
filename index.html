@@ -1925,7 +1925,8 @@ onNet = (m) => {
 
 const qs = new URLSearchParams(location.search);
 const inviteCode = qs.get('m');
-const durParam = Math.max(60, Math.min(1800, parseInt(qs.get('dur') || '0', 10) || 0)) || 0;
+const durParam = parseInt(qs.get('dur') || '0', 10) || 0;
+const MATCH_DUR = (durParam >= 20 && durParam <= 1800) ? durParam : DUR_DEFAULT;
 G.pendingCode = inviteCode || null;
 const remembered = store.get(SNAME) || '';
 if (remembered) $('myName').value = remembered;
@@ -1947,7 +1948,7 @@ $('joinBtn').onclick = () => {
   joinMatch(code, name);
 };
 $('startBtn').onclick = () => {
-  const dur = durParam || DUR_DEFAULT;
+  const dur = MATCH_DUR;
   const at = Date.now() + 3800;
   netSend({ t:'start', n1: G.myName, n2: G.otherName, dur, at });
   startMatch(dur, at);
