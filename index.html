@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612282349">
+<html lang="ar" dir="rtl" data-build="202612290025">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1115,10 +1115,10 @@ const glbHolder = new THREE.Group();
 oppChar.add(glbHolder);
 const glbBones = {};
 let glbMixer = null, glbReady = false, glbAct = {}, glbGun = null, glbMix = 0;
-const GLB_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Soldier.glb';
+const GLB_URL = new URLSearchParams(location.search).get('glb') || 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Soldier.glb';
 new GLTFLoader().load(GLB_URL, (g) => {
   const root = g.scene;
-  root.rotation.y = Math.PI;              // model faces -Z, same as the rest of the game
+  // the glb already faces -Z, same as the rest of the game (no extra flip)
   root.traverse(o => {
     if (o.isMesh){
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
@@ -1420,6 +1420,7 @@ function fire(){
   flashTimer = .055;
   shellEject();
   P.pitch = clamp(P.pitch + .012, -1.35, 1.35);
+  recoilPitch = Math.min(.075, recoilPitch + .012);
 
   // direction with spread
   const spread = (input.ads ? .0035 : .011) + (P.speed > 4 ? .012 : P.speed > .5 ? .005 : 0);
@@ -1430,6 +1431,7 @@ function fire(){
   const origin = camera.position.clone();
   raycaster.set(origin, dir);
   raycaster.far = 80;
+  raycaster.camera = camera;
   const hits = raycaster.intersectObjects(ARENA.solids, false);
   let wallDist = hits.length ? hits[0].distance : 80;
   let wallPoint = origin.clone().addScaledVector(dir, wallDist);
@@ -1438,14 +1440,27 @@ function fire(){
   // opponent hit test
   let hitOpp = false, head = false, oppDist = Infinity;
   if (REMOTE.alive && G.oppPresent){
-    const dh = raySphere(origin, dir, headWorld(), .17);
-    const db = raySphere(origin, dir, bodyWorld(), .38);
-    if (dh < oppDist){ oppDist = dh; hitOpp = true; head = true; }
-    if (db < oppDist){ oppDist = db; hitOpp = true; head = false; }
+    // what the player actually sees: raycast the rendered body
+    let oh = [];
+    if (glbReady){
+      try { oh = raycaster.intersectObject(glbHolder, true); }
+      catch (e) { if (window.__errs) window.__errs.push('raycast:' + (e && e.message)); }
+    }
+    if (oh.length){
+      oppDist = oh[0].distance;
+      hitOpp = true;
+      head = oh[0].point.y - (oppChar.position.y) > 1.42;
+    } else {
+      const dh = raySphere(origin, dir, headWorld(), .20);
+      const db = raySphere(origin, dir, bodyWorld(), .42);
+      if (dh < oppDist){ oppDist = dh; hitOpp = true; head = true; }
+      if (db < oppDist){ oppDist = db; hitOpp = true; head = false; }
+    }
   }
 
   const muzzleWorld = new THREE.Vector3(0, 0, -.2).applyMatrix4(vmGun.matrixWorld);
 
+  G.shotDbg = { wall: +wallDist.toFixed(2), opp: oppDist === Infinity ? -1 : +oppDist.toFixed(2), hit: hitOpp, head };
   if (hitOpp && oppDist < wallDist){
     const point = origin.clone().addScaledVector(dir, oppDist);
     tracer(muzzleWorld, point);
@@ -1469,7 +1484,7 @@ const VM_BASE = {
   ads: new THREE.Vector3(.0, -.058, -.315),
   scale: .90, rotX: -.02, rotY: .115, rotZ: -.02
 };
-let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0;
+let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
   if (G.reloading || G.ammo === G.mag || !P.alive || !G.running || G.over) return;
   G.reloading = true; G.reloadEnd = nowMs() + 1250;
@@ -1639,7 +1654,7 @@ function startMatch(dur, at){
   const mySpawn = G.role === 'host' ? SPAWNS[0] : SPAWNS[1];
   P.pos.copy(mySpawn); P.vel.set(0,0,0);
   P.yaw = Math.atan2(-(0 - mySpawn.x), -(0 - mySpawn.z));
-  P.pitch = 0;
+  P.pitch = 0; recoilPitch = 0;
   const theirSpawn = G.role === 'host' ? SPAWNS[1] : SPAWNS[0];
   REMOTE.pos.copy(theirSpawn); REMOTE.target.copy(theirSpawn);
 
@@ -1705,7 +1720,7 @@ function die(){
 function respawnMe(){
   const sp = spawnPoint(REMOTE.pos);
   P.pos.copy(sp); P.vel.set(0,0,0);
-  P.hp = 100; P.alive = true;
+  P.hp = 100; P.alive = true; recoilPitch = 0;
   P.yaw = Math.atan2(-(REMOTE.pos.x - sp.x), -(REMOTE.pos.z - sp.z));
   $('deadOverlay').classList.remove('on');
   netSend({ t:'respawn', x: +sp.x.toFixed(2), z: +sp.z.toFixed(2) });
@@ -1853,6 +1868,12 @@ function updateViewModel(dt){
   const breathX = Math.sin(performance.now() / 1700) * .0035;
   const breathY = Math.cos(performance.now() / 2100) * .0030;
 
+  if (recoilPitch > 0){
+    const rec = Math.min(recoilPitch, recoilPitch * Math.min(1, dt * 8) + .0006);
+    P.pitch = clamp(P.pitch - rec, -1.35, 1.35);
+    recoilPitch -= rec;
+    if (recoilPitch < .0008) recoilPitch = 0;
+  }
   vmKick = Math.max(0, vmKick - dt * 7.5);
   const kick = vmKick;
 
