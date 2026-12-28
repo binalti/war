@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290052">
+<html lang="ar" dir="rtl" data-build="202612290108">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -475,7 +475,7 @@ let quality = 0;
 renderer.setPixelRatio(Math.min(DPR, IS_MOBILE ? 1.25 : 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.50;
+renderer.toneMappingExposure = 1.34;
 renderer.shadowMap.enabled = !IS_MOBILE;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -630,7 +630,7 @@ function buildArena(){
   const H = ARENA.half, CEIL = ARENA.ceilH;
 
   /* ---------- floor ---------- */
-  const floorMat = new THREE.MeshStandardMaterial({ map: TEX.floor(), roughness: .92, metalness: .06, color: 0xbfc8d0 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: TEX.floor(), roughness: .70, metalness: .18, color: 0xccd6de });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(H*2, H*2), floorMat);
   floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
   scene.add(floor); ARENA.meshes.push(floor);
@@ -663,7 +663,7 @@ function buildArena(){
   }
 
   /* ---------- border walls ---------- */
-  const wallMat = new THREE.MeshStandardMaterial({ map: TEX.wall(), roughness: .8, metalness: .3, color: 0xb3c0cc });
+  const wallMat = new THREE.MeshStandardMaterial({ map: TEX.wall(), roughness: .70, metalness: .30, color: 0xb9c6d2 });
   const T = .8, WH = ARENA.wallH;
   const sides = [
     [0, -H-T/2, H*2+T*2, T], [0, H+T/2, H*2+T*2, T],
@@ -790,7 +790,7 @@ function buildArena(){
 
   /* ---------- light fixtures ---------- */
   const housingMat = new THREE.MeshStandardMaterial({ color: 0x1d242b, roughness: .6, metalness: .7 });
-  const tubeMat = new THREE.MeshBasicMaterial({ color: 0xcabfa8 });
+  const tubeMat = new THREE.MeshBasicMaterial({ color: 0x8b8471 });
   const lamps = [[-8,-8],[8,8],[-8,8],[8,-8],[0,0],[0,-13],[0,13],[-13,0],[13,0]];
   for (const [x,z] of lamps){
     const g = new THREE.Group();
@@ -802,17 +802,20 @@ function buildArena(){
     tube.position.y = CEIL - .72; g.add(tube);
     g.position.set(x, 0, z); g.rotation.y = (x === 0 ? 0 : Math.PI/2);
     scene.add(g);
-    const pl = new THREE.PointLight(0xffdcb0, 34, 22, 2); LAMP_LIGHTS.push(pl);
+    const pl = new THREE.PointLight(0xffdcb0, 30, 24, 2); LAMP_LIGHTS.push(pl);
     pl.position.set(x, CEIL - .9, z); scene.add(pl);
     const pool = new THREE.Mesh(new THREE.CircleGeometry(3.6, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: .05, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: .085, depthWrite: false }));
     pool.rotation.x = -Math.PI/2; pool.position.set(x, .02, z); scene.add(pool);
   }
 
+  /* ---------- atmosphere ---------- */
+  scene.fog = new THREE.FogExp2(0x0a1018, 0.009);
+
   /* ---------- global lights ---------- */
-  scene.add(new THREE.AmbientLight(0x8aa3b8, 1.15));
-  scene.add(new THREE.HemisphereLight(0xb2d4ee, 0x2b3238, 1.05));
-  const dir = new THREE.DirectionalLight(0xd8e8f5, 1.25);
+  scene.add(new THREE.AmbientLight(0x9fb6c9, 1.32));
+  scene.add(new THREE.HemisphereLight(0xc8e2f6, 0x3a3a34, 1.38));
+  const dir = new THREE.DirectionalLight(0xe6f0fa, 1.45);
   dir.position.set(-14, 22, 12);
   dir.castShadow = !IS_MOBILE;
   dir.shadow.mapSize.set(1024, 1024);
@@ -841,8 +844,8 @@ const MAT = {
   gunMetal: new THREE.MeshStandardMaterial({ color: 0x2a2f35, metalness: .85, roughness: .30, envMapIntensity: 1.25 }),
   gunDark:  new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: .6, roughness: .42, envMapIntensity: .8 }),
   gunPoly:  new THREE.MeshStandardMaterial({ color: 0x4a4034, metalness: .25, roughness: .62, envMapIntensity: .6 }),
-  glove:    new THREE.MeshStandardMaterial({ color: 0x1c2126, metalness: .18, roughness: .82, envMapIntensity: .5 }),
-  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x272d33, metalness: .22, roughness: .76, envMapIntensity: .5 }),
+  glove:    new THREE.MeshStandardMaterial({ color: 0x3c3f3a, metalness: .08, roughness: .86, envMapIntensity: .45 }),
+  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x4e5148, metalness: .10, roughness: .78, envMapIntensity: .5 }),
   skin:     new THREE.MeshStandardMaterial({ color: 0x9a6a4c, metalness: 0, roughness: .78 }),
   hair:     new THREE.MeshStandardMaterial({ color: 0x14100e, metalness: 0, roughness: .95 }),
   sleeve:   new THREE.MeshStandardMaterial({ color: 0x2a3138, metalness: .06, roughness: .92 }),
@@ -976,31 +979,38 @@ const vmGun = makePistol();
 vmRig.add(vmGun);
 const vmSlide = vmGun.userData.slide;
 
-/* right hand wrapped around the grip */
+/* shooting hand: a gloved fist on the camera-visible side of the grip */
 const rightHand = new THREE.Group();
-rightHand.add(blob(.017, .042, .031, MAT.glove, .029, -.028, .050, -.20));        // palm
-rightHand.add(blob(.015, .016, .020, MAT.gloveHi, .030, .006, .044, -.20));       // web of the hand
-for (let i = 0; i < 4; i++){                                                      // fingers around the front strap
-  const y = -.006 - i * .0175;
-  rightHand.add(seg([.030, y, .032], [.006, y - .002, .016], .0088, MAT.glove));
-  rightHand.add(seg([.006, y - .002, .016], [-.013, y - .003, .020], .0084, MAT.gloveHi));
+rightHand.add(bx(.030, .048, .036, MAT.glove, -.020, -.040, .060, -.20));         // palm
+rightHand.add(blob(.015, .016, .015, MAT.gloveHi, -.020, -.014, .046, -.20));     // web / thumb base
+// knuckles facing the camera
+for (let i = 0; i < 4; i++)
+  rightHand.add(blob(.010, .010, .008, MAT.gloveHi, -.022, -.022 - i * .0125, .026, 0));
+// fingers curling round the front strap (they read as the grip line from the side)
+for (let i = 0; i < 4; i++){
+  const y = -.020 - i * .0125;
+  rightHand.add(seg([-.026, y, .030], [.000, y - .002, .014], .0080, MAT.glove));
+  rightHand.add(seg([.000, y - .002, .014], [.016, y - .003, .022], .0076, MAT.gloveHi));
 }
-rightHand.add(seg([.027, -.026, .030], [.005, -.002, -.008], .0098, MAT.glove));  // thumb forward
-rightHand.add(seg([.028, -.060, .058], [.060, -.105, .120], .021, MAT.glove));    // wrist
-rightHand.add(seg([.056, -.100, .112], [.105, -.190, .235], .029, MAT.sleeve));   // sleeve
+rightHand.add(seg([-.020, -.014, .032], [.000, .004, -.004], .0088, MAT.glove));  // thumb
+// forearm from the bottom-right corner, with a cuff
+rightHand.add(seg([-.014, -.066, .064], [.048, -.116, .140], .0195, MAT.glove));
+rightHand.add(blob(.023, .013, .023, MAT.sleeve, .050, -.120, .144, -.5));
+rightHand.add(seg([.048, -.116, .140], [.110, -.200, .250], .0270, MAT.sleeve));
 vmRig.add(rightHand);
 
-/* left hand supporting under the right */
+/* support hand cupping it from the left */
 const leftHand = new THREE.Group();
-leftHand.add(blob(.016, .034, .027, MAT.glove, -.016, -.046, .048, -.20));        // palm
-for (let i = 0; i < 4; i++){                                                      // fingers over the right hand
-  const y = -.018 - i * .016;
-  leftHand.add(seg([-.028, y, .038], [-.006, y - .002, .018], .0084, MAT.glove));
-  leftHand.add(seg([-.006, y - .002, .018], [.009, y - .003, .010], .0080, MAT.gloveHi));
+leftHand.add(bx(.026, .044, .032, MAT.glove, -.034, -.052, .052, -.20));
+for (let i = 0; i < 4; i++){
+  const y = -.030 - i * .0125;
+  leftHand.add(seg([-.040, y, .034], [-.012, y - .003, .018], .0080, MAT.glove));
+  leftHand.add(seg([-.012, y - .003, .018], [.004, y - .004, .014], .0076, MAT.gloveHi));
 }
-leftHand.add(seg([-.020, -.028, .028], [.004, -.006, -.010], .0092, MAT.glove));  // thumb along the frame
-leftHand.add(seg([-.024, -.072, .056], [-.058, -.118, .118], .020, MAT.glove));   // wrist
-leftHand.add(seg([-.054, -.114, .110], [-.102, -.205, .235], .028, MAT.sleeve));  // sleeve
+leftHand.add(seg([-.034, -.030, .030], [-.010, -.006, .000], .0086, MAT.glove));
+leftHand.add(seg([-.030, -.078, .058], [-.076, -.128, .134], .0190, MAT.glove));
+leftHand.add(blob(.022, .013, .022, MAT.sleeve, -.078, -.132, .138, -.5));
+leftHand.add(seg([-.076, -.128, .134], [-.132, -.212, .244], .0265, MAT.sleeve));
 vmRig.add(leftHand);
 
 /* muzzle flash sprite */
@@ -1126,7 +1136,7 @@ new GLTFLoader().load(GLB_URL, (g) => {
       ms.forEach(m => { if (m){
         m.envMapIntensity = .55;
         m.roughness = Math.min(1, (m.roughness === undefined ? .8 : m.roughness) + .15);
-        if (m.color) m.color.multiplyScalar(.62);   // tactical gear, not a pale mannequin
+        if (m.color) m.color.multiplyScalar(.80);   // tactical gear, not a pale mannequin
       }});
     }
     if (o.isBone) glbBones[o.name] = o;
@@ -1149,6 +1159,15 @@ new GLTFLoader().load(GLB_URL, (g) => {
     gun.rotation.set(Math.PI/2, 0, 0);
     wrap.add(gun);
     glbGun = gun;
+    // move the muzzle flash onto the real pistol (the wrap is scaled 100, so the sprite must be tiny)
+    const d = oppChar.userData;
+    if (d && d.flash){
+      d.flash.removeFromParent();
+      d.flash.scale.set(.007, .007, 1);
+      d.flash.position.set(0, .045, -.20);
+      d.flash.visible = false;
+      wrap.add(d.flash);
+    }
   }
   glbReady = true;
 }, undefined, (e) => console.warn('opponent glb failed', e));
@@ -1499,7 +1518,7 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.050, -.152, -.438),
+  hip: new THREE.Vector3(.044, -.132, -.410),
   ads: new THREE.Vector3(.0, -.058, -.315),
   scale: .90, rotX: -.02, rotY: .115, rotZ: -.02
 };
@@ -2216,7 +2235,7 @@ function applyQuality(q){
     scene.traverse(o => { if (o.isMesh && o.material){ const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => { if (m) m.needsUpdate = true; }); } });
   }
   if (ARENA.dir) ARENA.dir.castShadow = c.shadow;
-  LAMP_LIGHTS.forEach((l, i) => { l.visible = i < c.lamps; l.intensity = i < c.lamps ? 34 : 0; });
+  LAMP_LIGHTS.forEach((l, i) => { l.visible = i < c.lamps; l.intensity = i < c.lamps ? 30 : 0; });
   if (ARENA.dust) ARENA.dust.visible = c.dust;
 }
 let perfFrames = 0, perfTime = 0, perfDone = false;
