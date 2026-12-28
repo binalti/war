@@ -267,8 +267,10 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /* ============================================================
    helpers
@@ -462,7 +464,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.42;
+renderer.toneMappingExposure = 1.50;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -489,7 +491,7 @@ const ENV = pmrem.fromEquirectangular(makeEnvTexture()).texture;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0f14);
 scene.environment = ENV;
-scene.fog = new THREE.Fog(0x0c1219, 22, 62);
+scene.fog = new THREE.Fog(0x0e151d, 34, 105);
 
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 120);
 camera.rotation.order = 'YXZ';
@@ -671,6 +673,28 @@ function buildArena(){
       const p = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, len, 10), pipeMat);
       p.rotation.z = Math.PI/2; p.rotation.y = rot;
       p.position.set(x, yy, z); scene.add(p);
+    }
+  }
+
+  /* ---------- wall light strips (colour + depth) ---------- */
+  const stripWarm = new THREE.MeshBasicMaterial({ color: 0xffab45 });
+  const stripCool = new THREE.MeshBasicMaterial({ color: 0x49cfe0 });
+  const glowWarm = new THREE.MeshBasicMaterial({ color: 0xffab45, transparent: true, opacity: .12, depthWrite: false });
+  const inr = H - .012;
+  const wallFaces = [
+    { x: 0, z: -inr, ry: 0 },
+    { x: 0, z:  inr, ry: Math.PI },
+    { x: -inr, z: 0, ry: Math.PI/2 },
+    { x:  inr, z: 0, ry: -Math.PI/2 }
+  ];
+  for (const f of wallFaces){
+    for (const [y, mat, hh] of [[.30, stripWarm, .075], [2.46, stripCool, .05]]){
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(H*2 - .6, hh), mat);
+      m.position.set(f.x, y, f.z); m.rotation.y = f.ry; scene.add(m);
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(H*2 - .6, hh * 5.5), glowWarm);
+      gl.position.set(f.x, y, f.z); gl.rotation.y = f.ry;
+      gl.position.x += Math.sin(f.ry) * -.004; gl.position.z += Math.cos(f.ry) * -.004;
+      scene.add(gl);
     }
   }
 
@@ -1074,6 +1098,72 @@ const oppChar = makeCharacter(0x8c3a1e, 0x2b2f36);
 oppChar.visible = false;
 scene.add(oppChar);
 
+/* ---------- real rigged human for the opponent ---------- */
+const glbHolder = new THREE.Group();
+oppChar.add(glbHolder);
+const glbBones = {};
+let glbMixer = null, glbReady = false, glbAct = {}, glbGun = null, glbMix = 0;
+const GLB_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Soldier.glb';
+new GLTFLoader().load(GLB_URL, (g) => {
+  const root = g.scene;
+  root.rotation.y = Math.PI;              // model faces -Z, same as the rest of the game
+  root.traverse(o => {
+    if (o.isMesh){
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      ms.forEach(m => { if (m) m.envMapIntensity = .75; });
+    }
+    if (o.isBone) glbBones[o.name] = o;
+  });
+  glbHolder.add(root);
+  for (const c of oppChar.children) if (c !== glbHolder) c.visible = false;
+  glbMixer = new THREE.AnimationMixer(root);
+  for (const clip of g.animations) glbAct[clip.name] = glbMixer.clipAction(clip);
+  for (const k of ['Idle','Walk','Run']){
+    if (glbAct[k]){ glbAct[k].play(); glbAct[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
+  }
+  const hand = glbBones['mixamorigRightHand'];
+  if (hand){
+    // the mixamo rig scales bones by 0.01; cancel it so the pistol is real size
+    const wrap = new THREE.Group();
+    wrap.scale.setScalar(100);
+    hand.add(wrap);
+    const gun = makePistol();
+    gun.position.set(.0, .045, .0);
+    gun.rotation.set(Math.PI/2, 0, 0);
+    wrap.add(gun);
+    glbGun = gun;
+  }
+  glbReady = true;
+}, undefined, (e) => console.warn('opponent glb failed', e));
+
+/* raise the arms into a two-handed aim, override the clip every frame */
+const GLB_AIM_POSE = false;
+const AIM = { armX: -1.32, armY: .22, armZ: .12, foreX: -.30, foreY: -.18, handX: .10, handY: 0, handZ: 0 };
+function poseOppArms(){
+  if (!glbReady) return;
+  const B = glbBones;
+  const set = (name, x, y, z) => { const b = B[name]; if (b) b.rotation.set(x, y, z); };
+  set('mixamorigRightArm', AIM.armX, AIM.armY, AIM.armZ);
+  set('mixamorigRightForeArm', AIM.foreX, AIM.foreY, 0);
+  set('mixamorigRightHand', AIM.handX, AIM.handY, AIM.handZ);
+  set('mixamorigLeftArm', AIM.armX + .05, -AIM.armY + .30, -AIM.armZ - .05);
+  set('mixamorigLeftForeArm', AIM.foreX - .10, -AIM.foreY + .45, 0);
+  set('mixamorigLeftHand', 0, -.25, .10);
+  // curl the fingers of both hands around the grip
+  for (const side of ['Right','Left']){
+    const curl = side === 'Right' ? -1.15 : -1.05;
+    for (const f of ['Index','Middle','Ring','Pinky']){
+      set('mixamorig'+side+'Hand'+f+'1', curl * .55, 0, 0);
+      set('mixamorig'+side+'Hand'+f+'2', curl * .8, 0, 0);
+      set('mixamorig'+side+'Hand'+f+'3', curl * .6, 0, 0);
+    }
+    set('mixamorig'+side+'HandThumb1', -.35, 0, .25);
+    set('mixamorig'+side+'HandThumb2', -.45, 0, 0);
+    set('mixamorig'+side+'HandThumb3', -.30, 0, 0);
+  }
+}
+
 /* ============================================================
    player state + input
    ============================================================ */
@@ -1361,9 +1451,9 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.030, -.130, -.40),
-  ads: new THREE.Vector3(.0, -.055, -.31),
-  scale: .95, rotX: -.02, rotY: .10, rotZ: -.03
+  hip: new THREE.Vector3(.050, -.152, -.438),
+  ads: new THREE.Vector3(.0, -.058, -.315),
+  scale: .90, rotX: -.02, rotY: .115, rotZ: -.02
 };
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0;
 function startReload(){
@@ -1810,6 +1900,28 @@ function updateRemote(dt){
 
   // walk cycle
   const d = oppChar.userData;
+  if (glbReady){
+    // real rigged model: blend idle/walk/run from the remote speed
+    const spd = REMOTE.alive ? REMOTE.speed : 0;
+    const runW = clamp((spd - 2.2) / 2.4, 0, 1);
+    const walkW = clamp(spd / 2.6, 0, 1) * (1 - runW);
+    const idleW = clamp(1 - spd / 1.2, 0, 1);
+    const target = { Idle: idleW, Walk: walkW, Run: runW };
+    glbMix = lerp(glbMix, clamp(spd / 5.4, 0, 1), dt * 6);
+    for (const k in target){
+      const a = glbAct[k]; if (!a) continue;
+      a.setEffectiveWeight(lerp(a.getEffectiveWeight(), target[k], dt * 8));
+    }
+    if (glbAct.Run) glbAct.Run.timeScale = .85 + glbMix * .55;
+    if (glbAct.Walk) glbAct.Walk.timeScale = .8 + glbMix * 1.1;
+    if (glbMixer) glbMixer.update(dt);
+    if (GLB_AIM_POSE) poseOppArms();
+    d.torso.rotation.x = 0;
+    remoteFlashT -= dt;
+    if (remoteFlashT <= 0){ if (d.flash) d.flash.visible = false; if (d.light) d.light.intensity = 0; }
+    oppChar.rotation.z = lerp(oppChar.rotation.z, REMOTE.alive ? 0 : -1.35, dt * (REMOTE.alive ? 8 : 6));
+    return;
+  }
   if (REMOTE.alive && REMOTE.speed > .3){
     d.walk += dt * (REMOTE.speed * 1.5 + 1.2);
     const amp = clamp(REMOTE.speed / 5.9, 0, 1) * .75;
@@ -2025,6 +2137,7 @@ if (inviteCode){
    ============================================================ */
 window.WAR = {
   G, P, REMOTE, input, ARENA, scene, camera,
+  opp: { holder: glbHolder, bones: glbBones, aim: AIM, get ready(){ return glbReady; }, pose: poseOppArms, gun: () => glbGun },
   vm: { rig: vmRig, gun: vmGun, cam: vmCam, flash: vmFlash, base: VM_BASE, mat: MAT, hands: [rightHand, leftHand], vmScene },
   fire, startMatch, endMatch, hostMatch, joinMatch, respawnMe,
   setMove(x, y){ input.mx = x; input.my = y; },
@@ -2039,6 +2152,13 @@ window.WAR = {
     this.aimAt(REMOTE.pos.x, head ? 1.62 : 1.05, REMOTE.pos.z);
   },
   shoot(){ fire(); },
+  placeOpp(x, z, yaw, sp){
+    G.oppPresent = true; REMOTE.alive = true; REMOTE.hp = 100;
+    REMOTE.pos.set(x, 0, z); REMOTE.target.set(x, 0, z); REMOTE.yaw = yaw || 0;
+    REMOTE.speed = sp || 0; REMOTE.buf.length = 0;
+    REMOTE.buf.push({ at: Date.now() - 100, x, z, yaw: yaw || 0, pitch: 0, sp: sp || 0 });
+    oppChar.visible = true; oppChar.rotation.z = 0; oppChar.position.y = 0;
+  },
   state(){
     return {
       role: G.role, running: G.running, over: G.over, paused: G.paused,
