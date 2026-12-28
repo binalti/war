@@ -123,8 +123,8 @@
   #banner.on{display:block}
 
   /* controls */
-  #stick{position:absolute;left:0;bottom:0;width:46%;height:52%;z-index:11}
-  #look{position:absolute;right:0;top:0;width:54%;height:100%;z-index:11}
+  #stick{position:absolute;left:0;bottom:0;width:46%;height:52%;z-index:11;pointer-events:auto;touch-action:none}
+  #look{position:absolute;right:0;top:0;width:54%;height:100%;z-index:11;pointer-events:auto;touch-action:none}
   #stickBase,#stickKnob{position:absolute;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .12s}
   #stickBase{width:112px;height:112px;border:2px solid rgba(255,255,255,.22);background:rgba(255,255,255,.05)}
   #stickKnob{width:52px;height:52px;background:rgba(255,180,94,.45);border:2px solid rgba(255,180,94,.85);
@@ -1180,7 +1180,7 @@ const P = {
 const REMOTE = {
   pos: new THREE.Vector3(11.5, 0, 11.5),
   target: new THREE.Vector3(11.5, 0, 11.5),
-  yaw: 0, pitch: 0, hp: 100, alive: true,
+  yaw: 0, pitch: 0, hp: 100, alive: true, speed: 0,
   buf: [], lastAt: 0, firing: false
 };
 const input = {
@@ -1218,6 +1218,7 @@ function setStickUI(x, y, on){
   }
 }
 stickEl.addEventListener('pointerdown', e => {
+  e.preventDefault();
   if (moveId !== null) return;
   moveId = e.pointerId;
   moveOrigin = { x: e.clientX, y: e.clientY };
@@ -1242,6 +1243,7 @@ stickEl.addEventListener('pointerup', endMove);
 stickEl.addEventListener('pointercancel', endMove);
 
 lookEl.addEventListener('pointerdown', e => {
+  e.preventDefault();
   if (lookId !== null) return;
   lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY };
   lookEl.setPointerCapture(e.pointerId);
@@ -1902,7 +1904,7 @@ function updateRemote(dt){
   const d = oppChar.userData;
   if (glbReady){
     // real rigged model: blend idle/walk/run from the remote speed
-    const spd = REMOTE.alive ? REMOTE.speed : 0;
+    const spd = REMOTE.alive ? (REMOTE.speed || 0) : 0;
     const runW = clamp((spd - 2.2) / 2.4, 0, 1);
     const walkW = clamp(spd / 2.6, 0, 1) * (1 - runW);
     const idleW = clamp(1 - spd / 1.2, 0, 1);
