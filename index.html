@@ -802,9 +802,9 @@ buildArena();
    materials for characters + weapons
    ============================================================ */
 const MAT = {
-  gunMetal: new THREE.MeshStandardMaterial({ color: 0x4d5157, metalness: .72, roughness: .28, envMapIntensity: 1.1 }),
-  gunDark:  new THREE.MeshStandardMaterial({ color: 0x2b3238, metalness: .55, roughness: .45, envMapIntensity: .7 }),
-  gunPoly:  new THREE.MeshStandardMaterial({ color: 0x33393f, metalness: .25, roughness: .68, envMapIntensity: .55 }),
+  gunMetal: new THREE.MeshStandardMaterial({ color: 0x2a2f35, metalness: .85, roughness: .30, envMapIntensity: 1.25 }),
+  gunDark:  new THREE.MeshStandardMaterial({ color: 0x1a1e22, metalness: .6, roughness: .42, envMapIntensity: .8 }),
+  gunPoly:  new THREE.MeshStandardMaterial({ color: 0x4a4034, metalness: .25, roughness: .62, envMapIntensity: .6 }),
   glove:    new THREE.MeshStandardMaterial({ color: 0x1c2126, metalness: .18, roughness: .82, envMapIntensity: .5 }),
   gloveHi:  new THREE.MeshStandardMaterial({ color: 0x272d33, metalness: .22, roughness: .76, envMapIntensity: .5 }),
   skin:     new THREE.MeshStandardMaterial({ color: 0x9a6a4c, metalness: 0, roughness: .78 }),
@@ -1361,9 +1361,9 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.020, -.090, -.39),
-  ads: new THREE.Vector3(.0, -.045, -.30),
-  scale: .92, rotX: -.06, rotY: .62, rotZ: -.09
+  hip: new THREE.Vector3(.030, -.130, -.40),
+  ads: new THREE.Vector3(.0, -.055, -.31),
+  scale: .95, rotX: -.02, rotY: .10, rotZ: -.03
 };
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0;
 function startReload(){
