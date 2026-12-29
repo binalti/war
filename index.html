@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290213">
+<html lang="ar" dir="rtl" data-build="202612290303">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -586,6 +586,14 @@ function wallCanvas(){
   for (let i=0;i<=512;i+=170){ x.beginPath(); x.moveTo(i,0); x.lineTo(i,512); x.stroke(); }
   x.fillStyle = 'rgba(180,195,210,.18)';
   for (let i=8;i<512;i+=170){ for (let j=16;j<512;j+=40){ x.beginPath(); x.arc(i+8,j,2.6,0,7); x.fill(); } }
+  // rust streaks running down from the panel seams
+  for (let i=0;i<26;i++){
+    const rx = Math.random()*512, ry = Math.random()*380, rl = 30 + Math.random()*130;
+    const grd = x.createLinearGradient(rx, ry, rx, ry+rl);
+    grd.addColorStop(0,'rgba(120,66,30,.28)'); grd.addColorStop(.6,'rgba(96,52,24,.16)'); grd.addColorStop(1,'rgba(96,52,24,0)');
+    x.strokeStyle = grd; x.lineWidth = 1 + Math.random()*3;
+    x.beginPath(); x.moveTo(rx, ry); x.lineTo(rx + rand(-3,3), ry+rl); x.stroke();
+  }
   // hazard stripe at bottom
   x.save(); x.beginPath(); x.rect(0,452,512,60); x.clip();
   for (let i=-60;i<560;i+=56){
@@ -1474,6 +1482,8 @@ function puff(p, scale, life, tint, opacity){
 }
 
 /* one pooled light so impacts flash on the surface without spawning lights */
+const oppRim = new THREE.PointLight(0x9ecbff, 0, 3.8, 2);
+scene.add(oppRim);
 const hitLight = new THREE.PointLight(0xffb066, 0, 3.4, 2);
 scene.add(hitLight);
 let hitLightT = 0;
@@ -1615,9 +1625,9 @@ function fire(){
   vmKick = 1;
   vmSlideT = 1;
   vmFlash.visible = true; vmFlash.material.rotation = rand(0, 6.28);
-  vmFlash.scale.setScalar(rand(.34,.48));
-  vmFlashLight.intensity = 6;
-  flashTimer = .055;
+  vmFlash.scale.setScalar(rand(.46,.62));
+  vmFlashLight.intensity = 9;
+  flashTimer = .075;
   shellEject();
   P.pitch = clamp(P.pitch + .012, -1.35, 1.35);
   recoilPitch = Math.min(.075, recoilPitch + .012);
@@ -2102,7 +2112,7 @@ function updateViewModel(dt){
   // muzzle flash
   flashTimer -= dt;
   if (flashTimer <= 0){ vmFlash.visible = false; vmFlashLight.intensity = 0; }
-  else { vmFlashLight.intensity = 6 * (flashTimer / .055); }
+  else { vmFlashLight.intensity = 9 * (flashTimer / .075); }
 
   // fov
   const targetFov = lerp(72, 60, adsT);
@@ -2216,6 +2226,12 @@ function loop(){
   updatePlayer(dt);
   updateViewModel(dt);
   updateRemote(dt);
+  if (G.oppPresent && REMOTE.alive){
+    const dx = REMOTE.pos.x - camera.position.x, dz = REMOTE.pos.z - camera.position.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    oppRim.position.set(REMOTE.pos.x - dx/dl*1.0, 1.75, REMOTE.pos.z - dz/dl*1.0);
+    oppRim.intensity = 3.4;
+  } else oppRim.intensity = 0;
   tickClock(dt);
   updateFx(dt);
 
