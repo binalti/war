@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290303">
+<html lang="ar" dir="rtl" data-build="202612291946">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -386,7 +386,7 @@ window.G = G;
 /* ============================================================
    transport (same MQTT-over-WSS approach as the couples game)
    ============================================================ */
-const NET = { client: null, topic: '', hb: null, lastHeard: 0, tries: 0, connected: false };
+const NET = { client: null, topic: '', hb: null, lastHeard: 0, tries: 0, connected: false, out: [] };
 const URLS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const topicFor = c => 'kosta-war-v1/' + c;
 const makeCode = () => Math.random().toString(36).slice(2,8);
@@ -415,7 +415,8 @@ function mqConnect(onReady){
     } catch(e){ window.__errs.push('mq:' + e.message); return; }
     NET.client.on('connect', () => {
       NET.connected = true;
-      if (!NET.client._sub){ NET.client.subscribe(NET.topic, { qos: 0 }); NET.client._sub = true; }
+      NET.client.subscribe(NET.topic, { qos: 1 });
+      flushOut();
       setConn(true, 'متصل');
       banner(false);
       if (onReady) onReady();
@@ -458,10 +459,16 @@ function startHeartbeat(){
   }, 2500);
 }
 function netSend(o){
-  if (!NET.client || !NET.client.connected) return;
   o.from = G.role;
+  if (o.t){ G.tx = G.tx || {}; G.tx[o.t] = (G.tx[o.t] || 0) + 1; }
   o.mid = Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
-  NET.client.publish(NET.topic, JSON.stringify(o));
+  if (!NET.client || !NET.client.connected){ if (NET.out.length < 80) NET.out.push(o); return; }
+  try { NET.client.publish(NET.topic, JSON.stringify(o), { qos: 1 }); } catch(e){ NET.out.push(o); }
+}
+function flushOut(){
+  if (!NET.client || !NET.client.connected) return;
+  const q = NET.out.splice(0, NET.out.length);
+  for (const o of q){ try { NET.client.publish(NET.topic, JSON.stringify(o), { qos: 1 }); } catch(e){} }
 }
 function inviteUrl(code, name){
   return location.origin + location.pathname + '?m=' + code + '&n=' + encodeURIComponent(name);
@@ -471,11 +478,11 @@ function inviteUrl(code, name){
    renderer / scene
    ============================================================ */
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 const DPR = window.devicePixelRatio || 1;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !IS_MOBILE, powerPreference: 'high-performance' });
 let quality = 0;
-renderer.setPixelRatio(Math.min(DPR, IS_MOBILE ? 1.25 : 1.5));
+renderer.setPixelRatio(Math.min(DPR, IS_MOBILE ? 1.0 : 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 let ENV_TEX = null;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1491,6 +1498,8 @@ const sparkGeo = new THREE.SphereGeometry(.034, 6, 4);
 const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffb257, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
 const bloodMat = new THREE.MeshBasicMaterial({ color: 0x9e1410, transparent: true, opacity: .95, depthWrite: false });
 function sparks(p, n, dir, mat){
+  const room = Math.max(0, (IS_MOBILE ? 60 : 130) - fx.parts.length);
+  n = Math.min(n, room);
   for (let i=0;i<n;i++){
     const m = new THREE.Mesh(sparkGeo, (mat || sparkMat).clone());
     m.position.copy(p);
@@ -1522,7 +1531,7 @@ function decal(p, normal){
   m.lookAt(p.clone().add(normal));
   scene.add(m);
   fx.decals.push(m);
-  if (fx.decals.length > 70){ const old = fx.decals.shift(); scene.remove(old); }
+  if (fx.decals.length > (IS_MOBILE ? 28 : 60)){ const old = fx.decals.shift(); scene.remove(old); }
 }
 const shellGeo = new THREE.CylinderGeometry(.008, .008, .026, 6);
 const shellMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: .9, roughness: .35 });
@@ -1587,6 +1596,27 @@ function bodyWorld(){
   return new THREE.Vector3(REMOTE.pos.x, 1.05, REMOTE.pos.z);
 }
 /* ray vs vertical capsule (feet at base, head at top); distance or Infinity */
+function rayCapsuleV(o, d, cx, cz, y0, y1, r){
+  const ox = o.x - cx, oz = o.z - cz;
+  const a = d.x*d.x + d.z*d.z;
+  if (a > 1e-9){
+    const b = 2 * (ox*d.x + oz*d.z);
+    const c = ox*ox + oz*oz - r*r;
+    const disc = b*b - 4*a*c;
+    if (disc >= 0){
+      const sq = Math.sqrt(disc);
+      const t0 = (-b - sq) / (2*a), t1 = (-b + sq) / (2*a);
+      const t = t0 >= 0 ? t0 : (t1 >= 0 ? t1 : Infinity);
+      if (t !== Infinity){
+        const y = o.y + d.y * t;
+        if (y >= y0 && y <= y1) return t;
+      }
+    }
+  }
+  const s0 = raySphere(o, d, new THREE.Vector3(cx, y0, cz), r);
+  const s1 = raySphere(o, d, new THREE.Vector3(cx, y1, cz), r);
+  return Math.min(s0, s1);
+}
 function rayCapsule(origin, dir, base, y0, y1, r){
   const ax = base.x, az = base.z;
   // closest approach between the ray and the vertical segment x=ax,z=az, y in [y0,y1]
@@ -1647,25 +1677,13 @@ function fire(){
   let wallPoint = origin.clone().addScaledVector(dir, wallDist);
   let wallNormal = hits.length ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld) : new THREE.Vector3(0,1,0);
 
-  // opponent hit test
+  // opponent hit test: generous capsule + head sphere around the body the player sees
   let hitOpp = false, head = false, oppDist = Infinity;
   if (REMOTE.alive && G.oppPresent){
-    // what the player actually sees: raycast the rendered body
-    let oh = [];
-    if (glbReady){
-      try { oh = raycaster.intersectObject(glbHolder, true); }
-      catch (e) { if (window.__errs) window.__errs.push('raycast:' + (e && e.message)); }
-    }
-    if (oh.length){
-      oppDist = oh[0].distance;
-      hitOpp = true;
-      head = oh[0].point.y - (oppChar.position.y) > 1.42;
-    } else {
-      const dh = raySphere(origin, dir, headWorld(), .22);
-      const db = rayCapsule(origin, dir, REMOTE.pos, .35, 1.66, .34);
-      if (dh < oppDist){ oppDist = dh; hitOpp = true; head = true; }
-      if (db < oppDist){ oppDist = db; hitOpp = true; head = false; }
-    }
+    const dh = raySphere(origin, dir, headWorld(), .30);
+    const db = rayCapsuleV(origin, dir, REMOTE.pos.x, REMOTE.pos.z, .06, 1.70, .42);
+    if (dh < db){ oppDist = dh; hitOpp = true; head = true; }
+    else if (db < Infinity){ oppDist = db; hitOpp = true; head = false; }
   }
 
   const muzzleWorld = new THREE.Vector3(0, 0, -.2).applyMatrix4(vmGun.matrixWorld);
@@ -1674,13 +1692,15 @@ function fire(){
   if (hitOpp && oppDist < wallDist){
     const point = origin.clone().addScaledVector(dir, oppDist);
     tracer(muzzleWorld, point);
-    sparks(point, 7, dir.clone().negate(), bloodMat);
-    const dmg = 15;   // 7 hits kill (7 x 15 = 105), the 8th is never needed
+    sparks(point, IS_MOBILE ? 5 : 7, dir.clone().negate(), bloodMat);
+    G.myHits = Math.min(7, (G.myHits || 0) + 1);
+    const n = G.myHits;
     hitMarker(head);
     sfx.hit();
-    netSend({ t:'hit', d: dmg, hd: head ? 1 : 0 });
-    // local prediction of damage feedback on the character
-    REMOTE.hp = Math.max(0, REMOTE.hp - dmg);
+    netSend({ t:'hit', n: n, hd: head ? 1 : 0 });
+    // local prediction: the same rule the victim applies (7 x 15 = 105)
+    REMOTE.hp = Math.max(0, 100 - 15 * n);
+    if (n >= 7 && !G.killPred) predictKill();
   } else {
     tracer(muzzleWorld, wallPoint);
     sparks(wallPoint, 8, wallNormal);
@@ -1800,6 +1820,8 @@ function markOpponent(name){
 
 function onNet(m){
   if (!m || !m.t) return;
+  G.rx = G.rx || {}; G.rx[m.t] = (G.rx[m.t] || 0) + 1;
+  if (m.t === 'hit'){ G.rxHits = G.rxHits || []; G.rxHits.push(m.n); if (G.rxHits.length > 24) G.rxHits.shift(); }
   if (m.from && m.from === G.role) return;
   switch (m.t){
     case 'hello':
@@ -1817,7 +1839,10 @@ function onNet(m){
       startMatch(m.dur || DUR_DEFAULT, m.at);
       break;
     case 'st':
-      if (!REMOTE.alive) break;
+      if (!REMOTE.alive){
+        if (Date.now() - (G.oppDiedAt || 0) > 1500){ REMOTE.alive = true; REMOTE.hp = 100; oppChar.rotation.z = 0; oppChar.position.y = 0; }
+        else break;
+      }
       REMOTE.buf.push({ at: Date.now(), x: m.x, z: m.z, yaw: m.a, pitch: m.p || 0, sp: m.s || 0 });
       if (REMOTE.buf.length > 24) REMOTE.buf.shift();
       G.oppPresent = true;
@@ -1826,7 +1851,10 @@ function onNet(m){
       remoteFire(m);
       break;
     case 'hit':
-      takeDamage(m.d || 20, !!m.hd);
+      applyIncomingHits(typeof m.n === 'number' ? m.n : Math.round((m.d || 15) / 15));
+      break;
+    case 'sync':
+      onSync(m);
       break;
     case 'dead':
       onOpponentDied(m.by);
@@ -1855,6 +1883,7 @@ function onNet(m){
 function startMatch(dur, at){
   G.dur = dur || DUR_DEFAULT;
   G.kills.host = 0; G.kills.guest = 0;
+  G.myHits = 0; G.killPred = false; G.oppDiedAt = 0; NET.out.length = 0; G.tx = {}; G.rx = {}; G.rxHits = [];
   G.over = false; G.running = false; G.paused = false; G.started = true;
   G.ammo = G.mag; G.reloading = false;
   P.hp = 100; P.alive = true;
@@ -1905,22 +1934,53 @@ function endMatch(){
   sfx.end();
 }
 
-function takeDamage(d, head){
-  if (!P.alive || G.over) return;
-  P.hp = Math.max(0, P.hp - d);
+function hurtFeedback(){
   sfx.hurt();
-  const v = $('dmgv'); v.classList.add('on');
-  setTimeout(() => v.classList.remove('on'), 220);
+  const v = $('dmgv'); if (v){ v.classList.add('on'); setTimeout(() => v.classList.remove('on'), 220); }
   P.pitch = clamp(P.pitch + rand(-.03,.03), -1.35, 1.35);
   P.yaw += rand(-.05,.05);
+}
+/* damage is applied as a total hit count, so a lost packet heals itself on the next one */
+function applyIncomingHits(n){
+  if (!P.alive || G.over) return;
+  const hits = Math.max(0, Math.min(7, n | 0));
+  const hp = Math.max(0, 100 - 15 * hits);
+  if (hp < P.hp){ P.hp = hp; hurtFeedback(); updateHud(); }
   if (P.hp <= 0) die();
+}
+function onSync(m){
+  // the peer's own state, sent twice a second: repairs anything a lost packet broke
+  if (m.al){
+    if (!REMOTE.alive && Date.now() - (G.oppDiedAt || 0) > 1200){
+      REMOTE.alive = true; REMOTE.hp = m.hp == null ? 100 : m.hp;
+      oppChar.rotation.z = 0; oppChar.position.y = 0;
+    }
+    if (REMOTE.alive && typeof m.hp === 'number' && m.hp < REMOTE.hp) REMOTE.hp = m.hp;
+  }
+  if (typeof m.h === 'number') applyIncomingHits(m.h);
+  // the peer reports its own kill count; mine is counted locally on my 7th hit
+  if (typeof m.k === 'number'){
+    const r = otherRole();
+    G.kills[r] = Math.max(G.kills[r] || 0, m.k | 0);
+  }
+  updateHud();
+}
+function predictKill(){
+  G.killPred = true;
+  G.kills[G.role] = (G.kills[G.role] || 0) + 1;
+  REMOTE.hp = 0; REMOTE.alive = false; G.oppDiedAt = Date.now();
+  oppChar.rotation.z = -1.35; oppChar.position.y = -.35;
+  feed('قتلت ' + (G.otherName || 'الخصم')); sfx.kill(); hitMarker(true);
+  G.myHits = 0;
+  netSend({ t:'sync', hp: Math.round(P.hp), al: P.alive ? 1 : 0, h: 0, k: G.kills[G.role] || 0 });
   updateHud();
 }
 function die(){
   if (!P.alive) return;
   P.alive = false; P.hp = 0;
-  G.kills[otherRole()]++;
-  netSend({ t:'dead', by: otherRole() });
+  G.myHits = 0;
+  const dm = { t:'dead', by: otherRole() };
+  netSend(dm); setTimeout(() => netSend(dm), 280); setTimeout(() => netSend(dm), 900);
   $('deadOverlay').classList.add('on');
   $('deadBy').textContent = 'قتلك ' + (G.otherName || 'الخصم');
   feed((G.otherName || 'الخصم') + ' قتلك');
@@ -1933,17 +1993,20 @@ function respawnMe(){
   P.hp = 100; P.alive = true; recoilPitch = 0;
   P.yaw = Math.atan2(-(REMOTE.pos.x - sp.x), -(REMOTE.pos.z - sp.z));
   $('deadOverlay').classList.remove('on');
-  netSend({ t:'respawn', x: +sp.x.toFixed(2), z: +sp.z.toFixed(2) });
+  const rm = { t:'respawn', x: +sp.x.toFixed(2), z: +sp.z.toFixed(2) };
+  netSend(rm); setTimeout(() => netSend(rm), 300); setTimeout(() => netSend(rm), 950);
+  G.myHits = 0; G.killPred = false;
   updateHud();
 }
 function onOpponentDied(by){
-  G.kills[by || otherRole()]++;
-  REMOTE.alive = false; REMOTE.hp = 0;
-  if (by === G.role){ feed('قتلت ' + (G.otherName || 'الخصم')); sfx.kill(); hitMarker(true); }
+  // the killer already counted this kill on its own screen; this message only drives the visuals
+  if (by === G.role && !G.killPred){ feed('قتلت ' + (G.otherName || 'الخصم')); sfx.kill(); hitMarker(true); }
+  G.killPred = false;
+  G.myHits = 0;
+  REMOTE.alive = false; REMOTE.hp = 0; G.oppDiedAt = Date.now();
   oppChar.rotation.z = -1.35;
   oppChar.position.y = -.35;
   updateHud();
-  setTimeout(() => { if (!REMOTE.alive){ REMOTE.alive = true; REMOTE.hp = 100; oppChar.rotation.z = 0; oppChar.position.y = 0; } }, 2700);
 }
 
 let remoteFlashT = 0;
@@ -2245,6 +2308,15 @@ function loop(){
     netAcc = 0;
     netSend({ t:'st', x: +P.pos.x.toFixed(2), z: +P.pos.z.toFixed(2), a: +P.yaw.toFixed(2), p: +P.pitch.toFixed(2), s: +P.speed.toFixed(1) });
   }
+  // authoritative-ish state sync twice a second (repairs lost packets)
+  if (G.running && !G.over){
+    syncAcc += dt;
+    if (syncAcc > .5){
+      syncAcc = 0;
+      netSend({ t:'sync', hp: Math.round(P.hp), al: P.alive ? 1 : 0, h: G.myHits || 0,
+                k: G.kills[G.role] || 0, s: [G.kills.host || 0, G.kills.guest || 0] });
+    }
+  }
   // host clock sync
   if (G.role === 'host' && G.running && !G.over){
     clkAcc += dt;
@@ -2400,9 +2472,9 @@ if (inviteCode){
    ============================================================ */
 /* ---------- adaptive quality ---------- */
 const QUALITY = {
-  0: { pr: Math.min(DPR, IS_MOBILE ? 1.25 : 1.5), shadow: !IS_MOBILE, lamps: 9, dust: true },
-  1: { pr: Math.min(DPR, 1.0), shadow: false, lamps: 5, dust: false },
-  2: { pr: Math.min(DPR, 0.8), shadow: false, lamps: 3, dust: false }
+  0: { pr: Math.min(DPR, IS_MOBILE ? 1.0 : 1.5), shadow: !IS_MOBILE, lamps: IS_MOBILE ? 4 : 9, dust: !IS_MOBILE, rim: !IS_MOBILE },
+  1: { pr: Math.min(DPR, .85), shadow: false, lamps: 3, dust: false, rim: false },
+  2: { pr: Math.min(DPR, .7), shadow: false, lamps: 2, dust: false, rim: false }
 };
 function applyQuality(q){
   const c = QUALITY[q] || QUALITY[0];
@@ -2415,20 +2487,23 @@ function applyQuality(q){
   if (ARENA.dir) ARENA.dir.castShadow = c.shadow;
   LAMP_LIGHTS.forEach((l, i) => { l.visible = i < c.lamps; l.intensity = i < c.lamps ? 30 : 0; });
   if (ARENA.dust) ARENA.dust.visible = c.dust;
+  if (typeof oppRim !== 'undefined') oppRim.visible = c.rim !== false;
+  try { store.set('warq', String(q)); } catch(e){}
 }
+let syncAcc = 0;
 let perfFrames = 0, perfTime = 0, perfDone = false;
 function watchPerf(dt){
-  if (perfDone || !G.running) return;
+  if (!G.running) return;
   perfFrames++; perfTime += dt;
-  if (perfTime >= 2.5){
+  if (perfTime >= 1.6){
     const fps = perfFrames / perfTime;
-    if (fps < 26 && quality < 2) applyQuality(quality + 1);
-    else if (fps < 42 && quality < 1) applyQuality(1);
+    G.fps = Math.round(fps);
+    if (fps < 30 && quality < 2) applyQuality(quality + 1);
+    else if (fps < 48 && quality < 1) applyQuality(1);
     perfFrames = 0; perfTime = 0;
-    if (fps >= 42 || quality >= 2) perfDone = true;
   }
 }
-applyQuality(0);
+applyQuality(Math.max(0, Math.min(2, parseInt((store.get('warq') || '0'), 10) || 0)));
 
 /* one small environment map: metals and armour read as material instead of flat paint */
 try {
@@ -2442,7 +2517,7 @@ try {
 
 window.WAR = {
   quality: () => quality, setQuality: applyQuality,
-  G, P, REMOTE, input, ARENA, scene, camera, fx,
+  G, P, REMOTE, input, ARENA, scene, camera, fx, renderer,
   opp: { holder: glbHolder, bones: glbBones, aim: AIM, get ready(){ return glbReady; }, pose: poseOppArms, gun: () => glbGun },
   vm: { rig: vmRig, gun: vmGun, cam: vmCam, flash: vmFlash, base: VM_BASE, mat: MAT, hands: [rightHand, leftHand], vmScene },
   fire, startMatch, endMatch, hostMatch, joinMatch, respawnMe,
@@ -2473,6 +2548,7 @@ window.WAR = {
       yaw: +P.yaw.toFixed(3),
       opp: { present: G.oppPresent, alive: REMOTE.alive, hp: REMOTE.hp, x: +REMOTE.pos.x.toFixed(2), z: +REMOTE.pos.z.toFixed(2) },
       remain: Math.max(0, Math.round(G.dur * 1000 - (Date.now() - G.startAt))),
+      net: { tx: G.tx || {}, rx: G.rx || {}, hits: G.rxHits || [], myHits: G.myHits || 0, fps: G.fps || 0 },
       errs: window.__errs.slice(-6)
     };
   },
