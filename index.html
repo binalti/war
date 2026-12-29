@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290144">
+<html lang="ar" dir="rtl" data-build="202612290210">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -79,6 +79,7 @@
   #clock.low .t{color:#ff5d4d;animation:pulseRed 1s infinite}
   @keyframes pulseRed{50%{opacity:.45}}
 
+  #vignette{position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 45%, rgba(4,8,12,.42) 100%)}
   #crosshair{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);
     opacity:.9}
   #crosshair i{position:absolute;background:rgba(255,255,255,.85);box-shadow:0 0 3px rgba(0,0,0,.9)}
@@ -172,6 +173,7 @@
       <div class="score them"><span class="vl" id="scoreThem">٠</span><span class="nm" id="nameThem">الخصم</span></div>
     </div>
     <canvas id="radar" width="164" height="164"></canvas>
+    <div id="vignette"></div>
     <div id="crosshair"><i class="h1"></i><i class="h2"></i><i class="v1"></i><i class="v2"></i><i class="d"></i></div>
     <div id="hitmark"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d2"></i></div>
     <div id="feed"></div>
@@ -632,7 +634,7 @@ function buildArena(){
   const H = ARENA.half, CEIL = ARENA.ceilH;
 
   /* ---------- floor ---------- */
-  const floorMat = new THREE.MeshStandardMaterial({ map: TEX.floor(), roughness: .70, metalness: .18, color: 0xccd6de });
+  const floorMat = new THREE.MeshStandardMaterial({ map: TEX.floor(), roughness: .62, metalness: .12, color: 0xc3cfd9 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(H*2, H*2), floorMat);
   floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
   scene.add(floor); ARENA.meshes.push(floor);
@@ -713,7 +715,7 @@ function buildArena(){
   }
 
   /* ---------- cover pieces ---------- */
-  const crateMat = new THREE.MeshStandardMaterial({ map: TEX.crate(), roughness: .9, metalness: .05, color: 0xb3a288 });
+  const crateMat = new THREE.MeshStandardMaterial({ map: TEX.crate(), roughness: .82, metalness: .05, color: 0xc2b08f });
   const metalMat = new THREE.MeshStandardMaterial({ map: TEX.wall(), roughness: .5, metalness: .6, color: 0x9fb0bd });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x2b333b, roughness: .42, metalness: .8 });
   const barrelMat = new THREE.MeshStandardMaterial({ color: 0x6d4534, roughness: .7, metalness: .35 });
@@ -815,11 +817,11 @@ function buildArena(){
   scene.fog = new THREE.FogExp2(0x0a1018, 0.009);
 
   /* ---------- global lights ---------- */
-  scene.add(new THREE.AmbientLight(0x9fb6c9, 1.32));
-  scene.add(new THREE.HemisphereLight(0xc8e2f6, 0x3a3a34, 1.38));
-  const rim = new THREE.DirectionalLight(0x7fb6e8, .85);
+  scene.add(new THREE.AmbientLight(0x9fb6c9, 1.08));
+  scene.add(new THREE.HemisphereLight(0xc8e2f6, 0x3a3a34, 1.16));
+  const rim = new THREE.DirectionalLight(0x8ec4f2, 1.05);
   rim.position.set(10, 9, -14); scene.add(rim);
-  const dir = new THREE.DirectionalLight(0xe6f0fa, 1.45);
+  const dir = new THREE.DirectionalLight(0xf2f6ff, 1.68);
   dir.position.set(-14, 22, 12);
   dir.castShadow = !IS_MOBILE;
   dir.shadow.mapSize.set(1024, 1024);
