@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612291946">
+<html lang="ar" dir="rtl" data-build="202612291953">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -68,7 +68,10 @@
   .score{display:flex;align-items:center;gap:8px;background:rgba(6,10,14,.62);border:1px solid rgba(255,255,255,.12);
     border-radius:14px;padding:7px 12px;backdrop-filter:blur(6px);min-width:104px}
   .score .nm{font-size:11px;color:#9fb0c0;max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .score .vl{font-size:22px;font-weight:800;line-height:1}
+  .score .vl{font-size:30px;font-weight:900;line-height:1;min-width:26px;text-align:center;
+    font-family:'Segoe UI',system-ui,Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+  .score .vl.bump{animation:scorebump .45s ease-out}
+  @keyframes scorebump{0%{transform:scale(1)}35%{transform:scale(1.45);filter:brightness(1.6)}100%{transform:scale(1)}}
   .score.me .vl{color:#63d3ff}
   .score.them .vl{color:#ff8a5c}
   .score.me{flex-direction:row-reverse}
@@ -1883,7 +1886,7 @@ function onNet(m){
 function startMatch(dur, at){
   G.dur = dur || DUR_DEFAULT;
   G.kills.host = 0; G.kills.guest = 0;
-  G.myHits = 0; G.killPred = false; G.oppDiedAt = 0; NET.out.length = 0; G.tx = {}; G.rx = {}; G.rxHits = [];
+  G.myHits = 0; G.killPred = false; G.oppDiedAt = 0; G.lastDeadAt = 0; NET.out.length = 0; G.tx = {}; G.rx = {}; G.rxHits = [];
   G.over = false; G.running = false; G.paused = false; G.started = true;
   G.ammo = G.mag; G.reloading = false;
   P.hp = 100; P.alive = true;
@@ -1999,7 +2002,9 @@ function respawnMe(){
   updateHud();
 }
 function onOpponentDied(by){
-  // the killer already counted this kill on its own screen; this message only drives the visuals
+  // the death message is repeated for reliability: act on the first one only
+  if (Date.now() - (G.lastDeadAt || 0) < 1600) return;
+  G.lastDeadAt = Date.now();
   if (by === G.role && !G.killPred){ feed('قتلت ' + (G.otherName || 'الخصم')); sfx.kill(); hitMarker(true); }
   G.killPred = false;
   G.myHits = 0;
@@ -2024,8 +2029,10 @@ function remoteFire(m){
 }
 
 function updateHud(){
-  $('scoreMe').textContent = ar(killsMine());
-  $('scoreThem').textContent = ar(killsTheirs());
+  const mine = killsMine(), theirs = killsTheirs();
+  const meEl = $('scoreMe'), themEl = $('scoreThem');
+  if (meEl && meEl.textContent !== String(mine)){ meEl.textContent = String(mine); meEl.classList.remove('bump'); void meEl.offsetWidth; meEl.classList.add('bump'); }
+  if (themEl && themEl.textContent !== String(theirs)){ themEl.textContent = String(theirs); themEl.classList.remove('bump'); void themEl.offsetWidth; themEl.classList.add('bump'); }
   $('nameMe').textContent = G.myName || 'أنا';
   $('hpfill').style.width = Math.max(0, P.hp) + '%';
   $('hpfill').classList.toggle('low', P.hp <= 35);
