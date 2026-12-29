@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612290210">
+<html lang="ar" dir="rtl" data-build="202612290213">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -597,14 +597,42 @@ function wallCanvas(){
 }
 function crateCanvas(){
   const c = cvs(256,256), x = c.getContext('2d');
-  x.fillStyle = '#4a4034'; x.fillRect(0,0,256,256);
-  for (let i=0;i<7000;i++){
-    x.fillStyle = `rgba(${60+Math.random()*40|0},${48+Math.random()*30|0},${34+Math.random()*22|0},.5)`;
-    x.fillRect(Math.random()*256, Math.random()*256, 2, 2);
+  x.fillStyle = '#3f362b'; x.fillRect(0,0,256,256);
+  const rows = 5, ph = 256/rows;
+  for (let r=0;r<rows;r++){
+    const y0 = r*ph;
+    const tone = 58 + Math.round(Math.random()*14);
+    x.fillStyle = 'rgb(' + (tone+24) + ',' + (tone+9) + ',' + (tone-14) + ')';
+    x.fillRect(0, y0+1.5, 256, ph-3);
+    for (let i=0;i<200;i++){
+      const gy = y0 + 3 + Math.random()*(ph-6);
+      const gx = Math.random()*256;
+      const len = 6 + Math.random()*42;
+      x.strokeStyle = 'rgba(' + (tone-28) + ',' + (tone-38) + ',' + (tone-46) + ',' + (.10+Math.random()*.22).toFixed(2) + ')';
+      x.lineWidth = .8 + Math.random()*1.1;
+      x.beginPath(); x.moveTo(gx, gy); x.lineTo(gx+len, gy + rand(-1.2,1.2)); x.stroke();
+    }
+    x.fillStyle = 'rgba(12,9,6,.85)'; x.fillRect(0, y0, 256, 2);
+    x.fillStyle = 'rgba(210,190,160,.06)'; x.fillRect(0, y0+2, 256, 1.2);
+    for (const nx of [16, 236]){
+      x.beginPath(); x.arc(nx, y0+ph*.5, 2.6, 0, 7); x.fillStyle='rgba(30,26,22,.9)'; x.fill();
+      x.beginPath(); x.arc(nx-.7, y0+ph*.5-.7, 1.1, 0, 7); x.fillStyle='rgba(200,190,170,.35)'; x.fill();
+    }
   }
-  x.strokeStyle = 'rgba(24,18,12,.75)'; x.lineWidth = 8; x.strokeRect(4,4,248,248);
-  x.lineWidth = 10; x.beginPath(); x.moveTo(10,10); x.lineTo(246,246); x.stroke();
-  x.strokeStyle = 'rgba(150,120,80,.35)'; x.lineWidth = 3; x.strokeRect(16,16,224,224);
+  x.strokeStyle = 'rgba(26,19,12,.9)'; x.lineWidth = 10; x.strokeRect(5,5,246,246);
+  x.strokeStyle = 'rgba(120,96,64,.5)'; x.lineWidth = 3; x.strokeRect(14,14,228,228);
+  x.save(); x.lineWidth = 12; x.strokeStyle = 'rgba(48,38,26,.95)';
+  x.beginPath(); x.moveTo(16,16); x.lineTo(240,240); x.stroke();
+  x.lineWidth = 3; x.strokeStyle = 'rgba(150,120,80,.28)';
+  x.beginPath(); x.moveTo(16,16); x.lineTo(240,240); x.stroke(); x.restore();
+  for (let i=0;i<44;i++){
+    x.fillStyle = 'rgba(190,170,140,' + (.05+Math.random()*.12).toFixed(2) + ')';
+    if (Math.random()<.5) x.fillRect(Math.random()*256, Math.random()<.5?2:250, 8+Math.random()*22, 3);
+    else x.fillRect(Math.random()<.5?2:250, Math.random()*256, 3, 8+Math.random()*22);
+  }
+  x.save(); x.globalAlpha = .14; x.fillStyle = '#eadfc8';
+  x.font = 'bold 40px sans-serif'; x.fillText('W7', 30, 152);
+  x.restore();
   return c;
 }
 const TEX = {
@@ -721,13 +749,30 @@ function buildArena(){
   const barrelMat = new THREE.MeshStandardMaterial({ color: 0x6d4534, roughness: .7, metalness: .35 });
   const barrelBlue = new THREE.MeshStandardMaterial({ color: 0x3b4d5a, roughness: .7, metalness: .35 });
 
+  /* soft contact darkening under objects (no shadow map needed on phones) */
+  const aoCanvas = (() => {
+    const c = cvs(128,128), x = c.getContext('2d');
+    const g = x.createRadialGradient(64,64,4,64,64,62);
+    g.addColorStop(0,'rgba(0,0,0,.85)'); g.addColorStop(.55,'rgba(0,0,0,.35)'); g.addColorStop(1,'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0,0,128,128);
+    return c;
+  })();
+  const aoTex = new THREE.CanvasTexture(aoCanvas);
+  const aoMat = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, opacity: .55, depthWrite: false, color: 0x000000 });
+  const aoBlob = (x, z, r, op) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(r*2, r*2), op ? (() => { const mm = aoMat.clone(); mm.opacity = op; return mm; })() : aoMat);
+    m.rotation.x = -Math.PI/2; m.position.set(x, .015, z);
+    scene.add(m); return m;
+  };
   const addCrate = (x,z,s) => {
     boxMesh(s, s, s, crateMat, x, s/2, z, rand(-.25,.25));
     addCollider({ type:'box', x, z, w: s*1.04, d: s*1.04 });
+    aoBlob(x, z, s*.92, .58);
   };
   const addBarrier = (x,z,w,d,ry) => {
     boxMesh(w, 1.15, d, metalMat, x, .575, z, ry||0);
     addCollider({ type:'box', x, z, w, d });
+    aoBlob(x, z, Math.max(w,d)*.62, .40);
     const top = new THREE.Mesh(new THREE.BoxGeometry(w+.07, .09, d+.07), darkMetal);
     top.position.set(x, 1.19, z); top.rotation.y = ry||0; scene.add(top);
   };
@@ -743,6 +788,7 @@ function buildArena(){
       new THREE.MeshStandardMaterial({ color: 0xd69a34, roughness: .6, metalness: .3 }));
     stripe.position.set(x, .95, z); scene.add(stripe);
     addCollider({ type:'cyl', x, z, r: r*1.18 });
+    aoBlob(x, z, r*1.9, .5);
   };
   const addBarrel = (x,z,mat) => {
     const r = .38, h = 1.05;
@@ -751,6 +797,7 @@ function buildArena(){
     const band = new THREE.Mesh(new THREE.CylinderGeometry(r*1.04, r*1.04, .1, 16), darkMetal);
     band.position.set(x, h*.62, z); scene.add(band);
     addCollider({ type:'cyl', x, z, r: r + .08 });
+    aoBlob(x, z, r*1.6, .5);
   };
   const addSandbags = (x,z,w,d,ry) => {
     const bagMat = new THREE.MeshStandardMaterial({ color: 0x6a6144, roughness: .98, metalness: 0 });
@@ -767,6 +814,7 @@ function buildArena(){
     }
     g.position.set(x, 0, z); g.rotation.y = ry || 0;
     scene.add(g);
+    aoBlob(x, z, Math.max(w,d)*.62, .38);
     addCollider({ type:'box', x, z, w, d });
   };
 
@@ -795,6 +843,13 @@ function buildArena(){
   /* ---------- light fixtures ---------- */
   const housingMat = new THREE.MeshStandardMaterial({ color: 0x1d242b, roughness: .6, metalness: .7 });
   const tubeMat = new THREE.MeshBasicMaterial({ color: 0x8b8471 });
+  const lampGlowTex = (() => {
+    const c = cvs(64,64), x = c.getContext('2d');
+    const g = x.createRadialGradient(32,32,1,32,32,32);
+    g.addColorStop(0,'rgba(255,235,200,.95)'); g.addColorStop(.4,'rgba(255,215,160,.45)'); g.addColorStop(1,'rgba(255,200,140,0)');
+    x.fillStyle = g; x.fillRect(0,0,64,64);
+    return new THREE.CanvasTexture(c);
+  })();
   const lamps = [[-8,-8],[8,8],[-8,8],[8,-8],[0,0],[0,-13],[0,13],[-13,0],[13,0]];
   for (const [x,z] of lamps){
     const g = new THREE.Group();
@@ -809,8 +864,15 @@ function buildArena(){
     const pl = new THREE.PointLight(0xffdcb0, 30, 24, 2); LAMP_LIGHTS.push(pl);
     pl.position.set(x, CEIL - .9, z); scene.add(pl);
     const pool = new THREE.Mesh(new THREE.CircleGeometry(3.6, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: .085, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: .10, depthWrite: false }));
     pool.rotation.x = -Math.PI/2; pool.position.set(x, .02, z); scene.add(pool);
+    const coneH = CEIL - .9;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(3.1, coneH, 22, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffd2a0, transparent: true, opacity: .042, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide }));
+    cone.position.set(x, coneH/2, z); scene.add(cone);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: lampGlowTex, color: 0xffd9a8, transparent: true, opacity: .5, depthWrite: false }));
+    halo.position.set(x, CEIL - .82, z); halo.scale.setScalar(1.5); scene.add(halo);
   }
 
   /* ---------- atmosphere ---------- */
