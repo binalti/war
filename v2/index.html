@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020160">
+<html lang="ar" dir="rtl" data-build="202701020175">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -270,6 +270,7 @@
       <div class="panel">
         <label class="lbl">الجودة</label>
         <div id="qRow" style="display:flex;gap:8px;margin-top:8px"></div>
+        <div id="qNow" style="font-size:12px;color:#9aa7b4;margin-top:7px;min-height:15px"></div>
         <div style="height:14px"></div>
         <label class="lbl">حساسية النظر <span id="sensVal" style="color:#f0a24a">١٠٠٪</span></label>
         <input type="range" id="sensRange" min="40" max="200" step="5" style="width:100%;margin-top:8px">
@@ -2796,10 +2797,10 @@ if (G.pendingCode){
 }
 /* ---------- settings ---------- */
 function syncSettingsUI(){
+  const names = ['تلقائي', 'عالي', 'متوسط', 'خفيف'];
   const qr = $('qRow');
   if (qr){
     qr.innerHTML = '';
-    const names = ['تلقائي', 'عالي', 'متوسط', 'خفيف'];
     const modes = [-1, 0, 1, 2];
     for (let k = 0; k < 4; k++){
       const mode = modes[k];
@@ -2807,11 +2808,13 @@ function syncSettingsUI(){
       const on = qualityMode === mode;
       b.className = 'btn ghost';
       b.style.cssText = 'flex:1;padding:10px 6px;font-size:12px;' + (on ? 'border-color:#f0a24a;color:#f0a24a' : 'opacity:.7');
-      b.textContent = mode < 0 ? (names[0] + ' · ' + names[quality + 1]) : names[k];
+      b.textContent = names[k];
       b.onclick = () => { applyQuality(mode); syncSettingsUI(); uiClick(); };
       qr.appendChild(b);
     }
   }
+  const qn = $('qNow');
+  if (qn) qn.textContent = qualityMode < 0 ? ('الجودة الحالية: ' + names[quality + 1] + ' (تلقائي)') : ('الجودة الحالية: ' + names[quality + 1]);
   const sr = $('sensRange'), vr = $('volRange');
   if (sr){ sr.value = String(Math.round(SET.sens * 100)); $('sensVal').textContent = ar(Math.round(SET.sens * 100)) + '٪'; }
   if (vr){ vr.value = String(Math.round(SET.vol * 100)); $('volVal').textContent = ar(Math.round(SET.vol * 100)) + '٪'; }
