@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020220">
+<html lang="ar" dir="rtl" data-build="202701020235">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -2884,38 +2884,30 @@ $('joinBtn').onclick = () => {
   store.set(SNAME, name);
   joinMatch(code, name);
 };
-function buildMapRow(){
-  const row = $('mapRow'); if (!row) return;
-  row.innerHTML = '';
-  for (const id of MAP_IDS){
-    const b = document.createElement('button');
-    const on = G.map === id;
-    b.className = 'btn ghost';
-    b.style.cssText = 'flex:1;min-width:96px;padding:11px 8px;font-size:13px;' +
-      (on ? 'border-color:#f0a24a;color:#f0a24a;box-shadow:0 0 0 1px rgba(240,162,74,.35) inset;' : 'opacity:.75');
-    b.textContent = MAPS[id].name;
-    b.disabled = G.role !== 'host';
-    b.onclick = () => {
-      applyMap(id); buildMapRow();
-      if (NET.client && NET.client.connected) netSend({ t:'map', mp: id });
-    };
-    row.appendChild(b);
-  }
-  const hint = $('mapHint');
-  if (hint) hint.textContent = G.role === 'host' ? 'اختار خريطة الماتش' : 'الخريطة بيختارها صاحب الغرفة';
+function pickAutoMap(){
+  const last = store.get('warmap') || '';
+  let pool = MAP_IDS.filter(id => id !== last);
+  if (!pool.length) pool = MAP_IDS.slice();
+  return pool[Math.floor(Math.random() * pool.length)];
 }
-
+function buildMapRow(){
+  const row = $('mapRow'); if (row) row.innerHTML = '';
+  const hint = $('mapHint');
+  if (hint) hint.textContent = 'الخريطة بتتغير كل ماتش لوحدها - انت مش محتاج تختار';
+}
 $('takeoverBtn').onclick = () => { uiClick(); takeOverRoom(); };
 $('newRoomBtn').onclick = () => { uiClick(); newRoom(); };
 $('startBtn').onclick = () => {
   const dur = MATCH_DUR;
   const at = Date.now() + 3800;
+  if (G.role === 'host'){ G.map = pickAutoMap(); applyMap(G.map); buildMapRow(); }
   netSend({ t:'start', n1: G.myName, n2: G.otherName, dur, at, mp: G.map });
   startMatch(dur, at);
 };
 $('rematchBtn').onclick = () => {
   if (G.role === 'host'){
     const at = Date.now() + 3800;
+    G.map = pickAutoMap(); applyMap(G.map); buildMapRow();
     netSend({ t:'start', n1: G.myName, n2: G.otherName, dur: G.dur, at, mp: G.map });
     startMatch(G.dur, at);
   } else {
@@ -3058,7 +3050,7 @@ window.WAR = {
   G, P, REMOTE, input, ARENA, scene, camera, fx, renderer,
   opp: { holder: glbHolder, bones: glbBones, aim: AIM, get ready(){ return glbReady; }, pose: poseOppArms, gun: () => glbGun },
   vm: { rig: vmRig, gun: vmGun, cam: vmCam, flash: vmFlash, base: VM_BASE, mat: MAT, hands: [rightHand, leftHand], vmScene },
-  fire, startMatch, endMatch, hostMatch, joinMatch, respawnMe,
+  fire, startMatch, endMatch, hostMatch, joinMatch, respawnMe, setMap: applyMap, pickAutoMap,
   deaths: () => ({ ...G.deaths }),
   resetJump(){ G.jumpMax = 0; G.jumpAt = 0; G.stepMax = 0; G.snaps = 0; },
   oppModel(){ return { x: oppChar.position.x, y: oppChar.position.y, z: oppChar.position.z, alive: REMOTE.alive }; },
