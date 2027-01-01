@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020250">
+<html lang="ar" dir="rtl" 202701020270>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1302,6 +1302,45 @@ function grainTex(size, cell, lo, hi, streak){
 }
 const LEATHER_BUMP = grainTex(128, 2.2, 96, 168, false);
 const METAL_BUMP   = grainTex(256, 1.0, 120, 152, true);
+const CAMO_TEX = (() => {
+  const c = cvs(256, 256), x = c.getContext('2d');
+  x.fillStyle = '#4b4a3c'; x.fillRect(0, 0, 256, 256);          /* dark olive base */
+  const cols = ['#3a3a2e', '#5d5a46', '#2c2c22', '#6a6550'];
+  for (let i = 0; i < 90; i++){                                  /* soft camo blotches */
+    const cx = Math.random() * 256, cy = Math.random() * 256, r = 12 + Math.random() * 34;
+    x.fillStyle = cols[(Math.random() * cols.length) | 0];
+    x.beginPath();
+    for (let a = 0; a < 8; a++){
+      const ang = a / 8 * Math.PI * 2, rr = r * (.7 + Math.random() * .6);
+      const px = cx + Math.cos(ang) * rr, py = cy + Math.sin(ang) * rr;
+      a ? x.lineTo(px, py) : x.moveTo(px, py);
+    }
+    x.closePath(); x.fill();
+  }
+  for (let i = 0; i < 2600; i++){                                 /* fabric grain */
+    x.fillStyle = 'rgba(0,0,0,' + (.03 + Math.random() * .07).toFixed(2) + ')';
+    x.fillRect(Math.random() * 256, Math.random() * 256, 2, 1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
+  t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const CLOTH_N = (() => {
+  const c = cvs(128, 128), x = c.getContext('2d');
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 128; i += 2){                       /* woven weave */
+    x.fillStyle = i % 4 === 0 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.14)';
+    x.fillRect(i, 0, 1, 128); x.fillRect(0, i, 128, 1);
+  }
+  for (let i = 0; i < 500; i++){
+    x.fillStyle = 'rgba(0,0,0,' + (.05 + Math.random() * .1).toFixed(2) + ')';
+    x.fillRect(Math.random() * 128, Math.random() * 128, 2, 1);
+  }
+  const t = new THREE.CanvasTexture(normalFrom(c, 1.2));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4);
+  return t;
+})();
 const LEATHER_N = (() => { const t = new THREE.CanvasTexture(normalFrom(LEATHER_BUMP.image, 1.6)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t; })();
 const METAL_N   = (() => { const t = new THREE.CanvasTexture(normalFrom(METAL_BUMP.image, 1.3)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t; })();
 LEATHER_BUMP.repeat.set(3, 3);
@@ -1629,10 +1668,11 @@ new GLTFLoader().load(GLB_URL, (g) => {
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       ms.forEach(m => { if (m){
-        m.envMapIntensity = 1.0;
-        m.roughness = .82;
-        m.metalness = .12;
+        m.envMapIntensity = 1.15;
+        m.roughness = .84;
+        m.metalness = .10;
         if (m.map){ m.map.anisotropy = 8; m.map.needsUpdate = true; }
+        if (!m.normalMap){ m.normalMap = CLOTH_N; m.normalScale = new THREE.Vector2(.95, .95); }
         if (m.color) m.color.setHex(0x9a9585);        // tactical tan, keeps the texture detail
         if (o.name && /visor/i.test(o.name)){
           m.color.setHex(0x2a3340);
@@ -1873,7 +1913,7 @@ function puff(p, scale, life, tint, opacity){
 }
 
 /* one pooled light so impacts flash on the surface without spawning lights */
-const oppRim = new THREE.PointLight(0x9ecbff, 0, 3.8, 2);
+const oppRim = new THREE.PointLight(0x9ecbff, 0, 4.4, 2);
 scene.add(oppRim);
 const hitLight = new THREE.PointLight(0xffb066, 0, 3.4, 2);
 scene.add(hitLight);
