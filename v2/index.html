@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020190">
+<html lang="ar" dir="rtl" data-build="202701020205">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -261,6 +261,7 @@
         <div><b>٣.</b> اللي هيستقبل اللينك يكتب اسمه ويضغط زرار واحد وبس.</div>
       </div>
       <button class="btn" id="startBtn" disabled>يلا نبدأ</button>
+      <button class="btn ghost" id="takeoverBtn" style="display:none">افتح الغرفة انت واختار الخريطة</button>
       <button class="btn ghost" id="waInvite">ابعت على واتساب</button>
     </div>
   </div>
@@ -2062,12 +2063,12 @@ function resetLocalPlayer(){
   updateHud(); updateAmmoHud();
 }
 
-function hostMatch(){
+function hostMatch(reuseCode){
   const name = cleanName($('myName').value || store.get(SNAME), 'أنا');
   store.set(SNAME, name);
   G.role = 'host'; G.myName = name; G.otherName = ''; G.over = false; G.running = false;
   resetLocalPlayer(); applyWeaponVisual();
-  G.code = makeCode(); NET.topic = topicFor(G.code);
+  G.code = String(reuseCode || makeCode()).toLowerCase(); NET.topic = topicFor(G.code);
   saveRoom({ code: G.code, role: 'host', name });
   $('inviteBox').value = inviteUrl(G.code, name);
   $('roomCode').textContent = G.code;
@@ -2085,6 +2086,28 @@ function hostMatch(){
 }
 let lobbyAnn = null;
 
+let takeoverTimer = null;
+function startTakeoverWatch(){
+  clearTimeout(takeoverTimer);
+  const tb = $('takeoverBtn'); if (tb) tb.style.display = 'none';
+  takeoverTimer = setTimeout(() => {
+    if (G.role !== 'guest' || G.running || G.over) return;
+    if (G.otherName) return;                     /* a host answered: nothing to do */
+    $('lobbyStatus').textContent = 'مفيش حد فتح الغرفة. لو صاحب الغرفة مش معاك، افتحها انت وابعتله اللينك.';
+    const b = $('takeoverBtn'); if (b) b.style.display = '';
+  }, 11000);
+}
+function takeOverRoom(){
+  clearTimeout(takeoverTimer); clearInterval(helloAnn);
+  G.role = 'host'; G.otherName = '';
+  saveRoom({ code: G.code, role: 'host', name: G.myName });
+  $('lobbyStatus').textContent = 'انت صاحب الغرفة دلوقتي. اختار الخريطة واستنى الطرف التاني يدخل.';
+  const b = $('takeoverBtn'); if (b) b.style.display = 'none';
+  buildMapRow();
+  clearInterval(lobbyAnn);
+  lobbyAnn = setInterval(() => { if (G.running || G.over){ clearInterval(lobbyAnn); return; } netSend({ t:'open', n: G.myName }); }, 2500);
+  if (NET.client && NET.client.connected) netSend({ t:'open', n: G.myName });
+}
 function joinMatch(code, name){
   G.role = 'guest'; G.myName = name; G.otherName = ''; G.over = false; G.running = false;
   resetLocalPlayer(); applyWeaponVisual();
@@ -2103,10 +2126,13 @@ function joinMatch(code, name){
       netSend({ t:'hello', n: name });
     }, 1400);
   });
+  startTakeoverWatch();
 }
 let helloAnn = null;
 
 function markOpponent(name){
+  clearTimeout(takeoverTimer);
+  const tb = $('takeoverBtn'); if (tb) tb.style.display = 'none';
   G.otherName = cleanName(name, 'الخصم');
   G.oppPresent = true;
   G.oppSeenAt = Date.now();
@@ -2776,21 +2802,34 @@ const durParam = parseInt(qs.get('dur') || '0', 10) || 0;
 const MATCH_DUR = (durParam >= 20 && durParam <= 1800) ? durParam : DUR_DEFAULT;
 G.pendingCode = inviteCode || null;
 const remembered = store.get(SNAME) || '';
+/* opening your own invite link: this browser created that room, so it is the host, not a guest */
+const ownRoom = loadRoom();
+const isOwnInvite = !!(G.pendingCode && ownRoom && ownRoom.role === 'host' && String(ownRoom.code).toLowerCase() === String(G.pendingCode).toLowerCase());
 if (remembered) $('myName').value = remembered;
 
 $('hostBtn').onclick = () => {
-  if (G.pendingCode){
+  if (G.pendingCode && !isOwnInvite){
     const name = cleanName($('myName').value, 'لاعب');
     store.set(SNAME, name);
     joinMatch(G.pendingCode, name);
-  } else hostMatch();
+  } else {
+    const name = cleanName($('myName').value || store.get(SNAME), 'أنا');
+    store.set(SNAME, name);
+    hostMatch(isOwnInvite ? G.pendingCode : null);
+  }
 };
 if (G.pendingCode){
   // arrived from an invite link: one name field, one button
   const h1 = document.querySelector('#startScreen h1'), pp = document.querySelector('#startScreen p');
-  if (h1) h1.textContent = 'انت داخل غرفة أصحابك';
-  if (pp) pp.textContent = 'اكتب اسمك واضغط الزرار وهتدخل الماتش على طول.';
-  $('hostBtn').textContent = 'يلا ندخل الماتش';
+  if (isOwnInvite){
+    if (h1) h1.textContent = 'دي غرفتك انت';
+    if (pp) pp.textContent = 'اللينك ده بتاع غرفة انت عملتها. اضغط الزرار وهترجع صاحب الغرفة وتختار الخريطة.';
+    $('hostBtn').textContent = 'افتح غرفتي';
+  } else {
+    if (h1) h1.textContent = 'انت داخل غرفة أصحابك';
+    if (pp) pp.textContent = 'اكتب اسمك واضغط الزرار وهتدخل الماتش على طول.';
+    $('hostBtn').textContent = 'يلا ندخل الماتش';
+  }
   $('joinOpenBtn').style.display = 'none';
   const kick = document.querySelector('#startScreen .kicker');
   if (kick) kick.textContent = 'دعوة ماتش • ١ ضد ١';
@@ -2857,6 +2896,7 @@ function buildMapRow(){
   if (hint) hint.textContent = G.role === 'host' ? 'اختار خريطة الماتش' : 'الخريطة بيختارها صاحب الغرفة';
 }
 
+$('takeoverBtn').onclick = () => { uiClick(); takeOverRoom(); };
 $('startBtn').onclick = () => {
   const dur = MATCH_DUR;
   const at = Date.now() + 3800;
