@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020205">
+<html lang="ar" dir="rtl" data-build="202701020220">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -262,6 +262,7 @@
       </div>
       <button class="btn" id="startBtn" disabled>يلا نبدأ</button>
       <button class="btn ghost" id="takeoverBtn" style="display:none">افتح الغرفة انت واختار الخريطة</button>
+      <button class="btn ghost" id="newRoomBtn">غرفة جديدة</button>
       <button class="btn ghost" id="waInvite">ابعت على واتساب</button>
     </div>
   </div>
@@ -2097,6 +2098,14 @@ function startTakeoverWatch(){
     const b = $('takeoverBtn'); if (b) b.style.display = '';
   }, 11000);
 }
+function newRoom(){
+  clearInterval(lobbyAnn); clearInterval(helloAnn); clearTimeout(takeoverTimer);
+  store.del(SROOM);
+  try { if (NET.client){ if (NET.client.removeAllListeners) NET.client.removeAllListeners(); NET.client.end(true); } } catch(e){}
+  NET.client = null; NET.connected = false; NET.out.length = 0; NET.topic = '';
+  G.otherName = ''; G.over = false; G.running = false;
+  hostMatch();
+}
 function takeOverRoom(){
   clearTimeout(takeoverTimer); clearInterval(helloAnn);
   G.role = 'host'; G.otherName = '';
@@ -2897,6 +2906,7 @@ function buildMapRow(){
 }
 
 $('takeoverBtn').onclick = () => { uiClick(); takeOverRoom(); };
+$('newRoomBtn').onclick = () => { uiClick(); newRoom(); };
 $('startBtn').onclick = () => {
   const dur = MATCH_DUR;
   const at = Date.now() + 3800;
@@ -2961,23 +2971,15 @@ if (inviteCode){
     $('joinOpenBtn').style.display = 'none';
     document.querySelector('.brand p').textContent = 'في حد عزمك على ماتش حرب مسدسات. اكتب اسمك وادخل.';
   }
-} else if (stored && stored.role === 'host' && stored.code){
-  G.role = 'host'; G.myName = stored.name || remembered || 'أنا'; G.code = stored.code;
-  NET.topic = topicFor(stored.code);
-  $('inviteBox').value = inviteUrl(stored.code, G.myName);
-  $('roomCode').textContent = stored.code;
-  $('lobbyStatus').textContent = 'مستنيين الطرف التاني يدخل…';
-  showScreen('lobbyScreen');
-  mqConnect(() => {
-    netSend({ t:'open', n: G.myName });
-    clearInterval(lobbyAnn);
-    lobbyAnn = setInterval(() => {
-      if (G.running || G.over){ clearInterval(lobbyAnn); return; }
-      netSend({ t:'open', n: G.myName });
-    }, 2500);
-  });
 } else {
-  showScreen('startScreen');
+  /* a clean URL never restores an old room: it always opens a fresh room where this browser is the host */
+  store.del(SROOM);
+  if (remembered){
+    hostMatch();
+  } else {
+    showScreen('startScreen');
+    $('hostBtn').textContent = 'اعمل غرفة جديدة';
+  }
 }
 
 /* ============================================================
