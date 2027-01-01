@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202612291953">
+<html lang="ar" dir="rtl" data-build="202701020030">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -382,9 +382,15 @@ const G = {
   myHp: 100, alive: true, respawnAt: 0,
   ammo: 12, mag: 12, reloading: false, reloadEnd: 0,
   lastShot: 0, lastHit: 0, oppPresent: false, oppSeenAt: 0,
-  started: false
+  started: false,
+  // netcode state: deaths is the only source of points, dmgQ paces incoming damage
+  deaths: {}, dmgQ: [], dmgApplied: 0, lastDmgAt: 0, lifeReplyAt: 0,
+  seq: 0, jumpMax: 0, jumpAt: 0
 };
 window.G = G;
+/* every life gets a random id: a hit or a state packet from an older session can
+   never be mistaken for this one, so joining can't leave you hurt or dead */
+const newLifeId = () => Math.floor(Math.random() * 900000) + 1000;
 
 /* ============================================================
    transport (same MQTT-over-WSS approach as the couples game)
@@ -1098,7 +1104,43 @@ vmRim.position.set(.3, .1, -1.3); vmScene.add(vmRim);
 const vmFlashLight = new THREE.PointLight(0xffcf8a, 0, 2.2, 2);
 vmFlashLight.position.set(0, .05, -.35); vmRig.add(vmFlashLight);
 
-const vmGun = makePistol();
+/* the host carries the heavy one: 100 rounds, fast fire, its own look.
+   Both weapons still take 7 hits to kill, so the duel stays even. */
+const WEAPONS = {
+  heavy:  { mag: 100, cd: 85,  reload: 1900, name: 'الرشاش السريع' },
+  normal: { mag: 12,  cd: 145, reload: 1250, name: 'المسدس' }
+};
+const myWeapon = () => G.role === 'host' ? WEAPONS.heavy : WEAPONS.normal;
+
+const GOLD = new THREE.MeshStandardMaterial({ color: 0xd8a63a, metalness: 1.0, roughness: .28 });
+function dressHeavyGun(g){
+  const CY = .046;
+  // long ported compensator
+  g.add(bx(.034, .032, .088, MAT.gunMetal, 0, CY, -.196));
+  for (let i = 0; i < 4; i++) g.add(bx(.036, .007, .007, MAT.gunDark, 0, CY + .012, -.166 - i * .020));
+  g.add(bx(.036, .005, .070, GOLD, 0, CY - .015, -.196));
+  // extended magazine
+  g.add(bx(.030, .062, .052, MAT.gunDark, 0, -.112, .060, -.20));
+  g.add(bx(.032, .008, .054, GOLD, 0, -.140, .060, -.20));
+  // gold slide trim + top rail
+  g.add(bx(.030, .004, .150, GOLD, 0, CY + .017, -.052));
+  for (let i = 0; i < 5; i++) g.add(bx(.026, .006, .010, MAT.gunMetal, 0, CY + .022, -.010 - i * .026));
+  // bigger iron sights
+  g.add(bx(.0055, .012, .008, GOLD, 0, CY + .024, -.126));
+  g.add(bx(.022, .012, .010, GOLD, 0, CY + .024, .030));
+  return g;
+}
+
+const vmGun = new THREE.Group();
+const gunNormal = makePistol();
+const gunHeavy = dressHeavyGun(makePistol()); gunHeavy.scale.setScalar(1.10);
+vmGun.add(gunNormal); vmGun.add(gunHeavy);
+vmGun.userData.slide = gunNormal.userData.slide;
+function applyWeaponVisual(){
+  const heavy = G.role === 'host';
+  gunNormal.visible = !heavy; gunHeavy.visible = heavy;
+  vmGun.userData.slide = heavy ? gunHeavy.userData.slide : gunNormal.userData.slide;
+}
 vmRig.add(vmGun);
 const vmSlide = vmGun.userData.slide;
 
@@ -1330,15 +1372,15 @@ const P = {
   yaw: Math.PI * 0.25, pitch: 0,
   eye: 1.66,
   radius: .42,
-  hp: 100, alive: true,
+  hp: 100, alive: true, life: 1,
   bob: 0, stepPhase: 0, speed: 0,
   sprint: false
 };
 const REMOTE = {
   pos: new THREE.Vector3(11.5, 0, 11.5),
   target: new THREE.Vector3(11.5, 0, 11.5),
-  yaw: 0, pitch: 0, hp: 100, alive: true, speed: 0,
-  buf: [], lastAt: 0, firing: false
+  yaw: 0, pitch: 0, hp: 100, alive: true, life: 1, speed: 0,
+  buf: [], lastAt: 0, firing: false, lastQ: 0, snapNext: false
 };
 const input = {
   mx: 0, my: 0, fire: false, ads: false, sprint: false,
@@ -1648,7 +1690,7 @@ function fire(){
   const t = nowMs();
   if (!G.running || G.over || !P.alive || G.paused) return;
   if (G.reloading) return;
-  if (t - G.lastShot < 145) return;
+  if (t - G.lastShot < myWeapon().cd) return;
   if (G.ammo <= 0){ if (!G.reloading) startReload(); sfx.empty(); return; }
   G.lastShot = t; G.ammo--;
   updateAmmoHud();
@@ -1698,12 +1740,14 @@ function fire(){
     sparks(point, IS_MOBILE ? 5 : 7, dir.clone().negate(), bloodMat);
     G.myHits = Math.min(7, (G.myHits || 0) + 1);
     const n = G.myHits;
-    hitMarker(head);
+    hitMarker(n >= 7);
     sfx.hit();
-    netSend({ t:'hit', n: n, hd: head ? 1 : 0 });
-    // local prediction: the same rule the victim applies (7 x 15 = 105)
+    // the hit names the victim life it belongs to: a shot fired at an older life
+    // can never damage a fresh respawn
+    netSend({ t:'hit', n: n, lf: REMOTE.life, hd: head ? 1 : 0 });
+    // model-only prediction; the point itself comes from the victim's own death report
     REMOTE.hp = Math.max(0, 100 - 15 * n);
-    if (n >= 7 && !G.killPred) predictKill();
+    if (n >= 7 && !G.killPred) predictDown();
   } else {
     tracer(muzzleWorld, wallPoint);
     sparks(wallPoint, 8, wallNormal);
@@ -1720,7 +1764,7 @@ const VM_BASE = {
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
   if (G.reloading || G.ammo === G.mag || !P.alive || !G.running || G.over) return;
-  G.reloading = true; G.reloadEnd = nowMs() + 1250;
+  G.reloading = true; G.reloadEnd = nowMs() + myWeapon().reload;
   sfx.reload();
   $('ammo').classList.add('reloading');
   $('ammoR').textContent = 'بيغير المخزن…';
@@ -1732,7 +1776,7 @@ function finishReload(){
 }
 function updateAmmoHud(){
   $('ammoN').innerHTML = ar(G.ammo) + '<small>/' + ar(G.mag) + '</small>';
-  $('ammoR').textContent = G.reloading ? 'بيغير المخزن…' : (G.ammo === 0 ? 'المخزن فاضي' : 'مخزن');
+  $('ammoR').textContent = G.reloading ? 'بيغير المخزن…' : (G.ammo === 0 ? 'المخزن فاضي' : myWeapon().name);
 }
 let hitTimer = 0;
 function hitMarker(kill){
@@ -1744,10 +1788,29 @@ function hitMarker(kill){
 /* ============================================================
    match flow
    ============================================================ */
-G.kills = { host: 0, guest: 0 };
+G.kills = { host: 0, guest: 0 };            // legacy mirror, kept for the debug API
 const otherRole = () => G.role === 'host' ? 'guest' : 'host';
-const killsMine = () => G.kills[G.role] || 0;
-const killsTheirs = () => G.kills[otherRole()] || 0;
+
+/* ---- points come from deaths, nothing else -------------------------------
+   A death is reported by the player who actually died, carries an id, and is
+   recorded once. A local guess, a repeated report or a dropped connection can
+   never add a point. */
+function recordDeath(id, by){
+  if (!id || !by) return false;
+  if (G.deaths[id]) return false;
+  G.deaths[id] = by;
+  G.kills.host = killsOf('host'); G.kills.guest = killsOf('guest');
+  updateHud();
+  return true;
+}
+function killsOf(role){ let n = 0; for (const k in G.deaths) if (G.deaths[k] === role) n++; return n; }
+function ledgerPairs(){
+  const out = [];
+  for (const k in G.deaths) out.push([k, G.deaths[k]]);
+  return out.slice(-40);
+}
+const killsMine = () => killsOf(G.role);
+const killsTheirs = () => killsOf(otherRole());
 
 function feed(text){
   const d = document.createElement('div');
@@ -1761,6 +1824,7 @@ function showScreen(id){
 function hudOn(on){ $('hud').classList.toggle('on', !!on); }
 
 function spawnPoint(farFrom){
+  // always come back at a corner that is a good distance from the other player
   let best = SPAWNS[0], bd = -1;
   for (const s of SPAWNS){
     const d = farFrom ? s.distanceTo(farFrom) : Math.random();
@@ -1769,10 +1833,23 @@ function spawnPoint(farFrom){
   return best;
 }
 
+function resetLocalPlayer(){
+  P.hp = 100; P.alive = true; P.life = newLifeId();
+  P.vel.set(0, 0, 0); P.pitch = 0; recoilPitch = 0;
+  G.myHits = 0; G.killPred = false;
+  G.dmgQ.length = 0; G.dmgApplied = 0; G.lastDmgAt = 0;
+  G.deaths = {}; G.kills.host = 0; G.kills.guest = 0;
+  G.ammo = G.mag; G.reloading = false;
+  REMOTE.life = 1; REMOTE.lastQ = 0;
+  const dl = $('deadOverlay'); if (dl) dl.classList.remove('on');
+  updateHud(); updateAmmoHud();
+}
+
 function hostMatch(){
   const name = cleanName($('myName').value || store.get(SNAME), 'أنا');
   store.set(SNAME, name);
   G.role = 'host'; G.myName = name; G.otherName = ''; G.over = false; G.running = false;
+  resetLocalPlayer(); applyWeaponVisual();
   G.code = makeCode(); NET.topic = topicFor(G.code);
   saveRoom({ code: G.code, role: 'host', name });
   $('inviteBox').value = inviteUrl(G.code, name);
@@ -1793,6 +1870,7 @@ let lobbyAnn = null;
 
 function joinMatch(code, name){
   G.role = 'guest'; G.myName = name; G.otherName = ''; G.over = false; G.running = false;
+  resetLocalPlayer(); applyWeaponVisual();
   G.code = code; NET.topic = topicFor(code);
   store.set(SNAME, name);
   saveRoom({ code, role: 'guest', name });
@@ -1842,10 +1920,17 @@ function onNet(m){
       startMatch(m.dur || DUR_DEFAULT, m.at);
       break;
     case 'st':
-      if (!REMOTE.alive){
-        if (Date.now() - (G.oppDiedAt || 0) > 1500){ REMOTE.alive = true; REMOTE.hp = 100; oppChar.rotation.z = 0; oppChar.position.y = 0; }
-        else break;
+      if (typeof m.lf === 'number'){
+        if (m.lf < REMOTE.life) break;                       // a packet from an older life
+        if (m.lf > REMOTE.life){                             // they respawned
+          REMOTE.life = m.lf; G.myHits = 0; G.killPred = false;
+          REMOTE.snapNext = true;
+          reviveRemote(true);
+        }
       }
+      if (!REMOTE.alive) break;
+      if (typeof m.q === 'number' && m.q <= (REMOTE.lastQ || 0)) break;   // out of order: drop it
+      REMOTE.lastQ = m.q | 0;
       REMOTE.buf.push({ at: Date.now(), x: m.x, z: m.z, yaw: m.a, pitch: m.p || 0, sp: m.s || 0 });
       if (REMOTE.buf.length > 24) REMOTE.buf.shift();
       G.oppPresent = true;
@@ -1854,17 +1939,23 @@ function onNet(m){
       remoteFire(m);
       break;
     case 'hit':
-      applyIncomingHits(typeof m.n === 'number' ? m.n : Math.round((m.d || 15) / 15));
+      applyIncomingHits(typeof m.n === 'number' ? m.n : Math.round((m.d || 15) / 15), m.lf);
+      break;
+    case 'life':
+      if (typeof m.lf === 'number' && m.lf !== REMOTE.life){ REMOTE.life = m.lf; G.myHits = 0; }
       break;
     case 'sync':
       onSync(m);
       break;
     case 'dead':
-      onOpponentDied(m.by);
+      onOpponentDied(m.by, m.d);
       break;
     case 'respawn':
+      if (typeof m.lf === 'number' && m.lf >= REMOTE.life){ REMOTE.life = m.lf; G.myHits = 0; G.killPred = false; }
       REMOTE.alive = true; REMOTE.hp = 100;
       REMOTE.pos.set(m.x, 0, m.z); REMOTE.target.set(m.x, 0, m.z); REMOTE.buf.length = 0;
+      REMOTE.snapNext = true;
+      spawnWarp(m.x, m.z);
       oppChar.visible = true;
       oppChar.rotation.z = 0; oppChar.rotation.x = 0; oppChar.position.y = 0;
       break;
@@ -1874,7 +1965,7 @@ function onNet(m){
       }
       break;
     case 'end':
-      G.kills.host = m.a || 0; G.kills.guest = m.b || 0;
+      if (Array.isArray(m.dl)) for (const pr of m.dl) if (pr && pr.length === 2) recordDeath(pr[0], pr[1]);
       endMatch();
       break;
     case 'rematch':
@@ -1885,9 +1976,12 @@ function onNet(m){
 
 function startMatch(dur, at){
   G.dur = dur || DUR_DEFAULT;
-  G.kills.host = 0; G.kills.guest = 0;
+  G.kills.host = 0; G.kills.guest = 0; G.deaths = {};
   G.myHits = 0; G.killPred = false; G.oppDiedAt = 0; G.lastDeadAt = 0; NET.out.length = 0; G.tx = {}; G.rx = {}; G.rxHits = [];
+  P.life = newLifeId(); REMOTE.life = 1; REMOTE.lastQ = 0; REMOTE.snapNext = false;
+  resetDamageState();
   G.over = false; G.running = false; G.paused = false; G.started = true;
+  G.mag = myWeapon().mag;
   G.ammo = G.mag; G.reloading = false;
   P.hp = 100; P.alive = true;
   REMOTE.alive = true; REMOTE.hp = 100; REMOTE.buf.length = 0;
@@ -1943,46 +2037,69 @@ function hurtFeedback(){
   P.pitch = clamp(P.pitch + rand(-.03,.03), -1.35, 1.35);
   P.yaw += rand(-.05,.05);
 }
-/* damage is applied as a total hit count, so a lost packet heals itself on the next one */
-function applyIncomingHits(n){
+/* ---- damage -------------------------------------------------------------
+   The victim owns its own health. Every hit names the victim life it belongs
+   to, so a hit fired at an older life cannot touch a fresh respawn, and the
+   damage drains one shot at a time, so a burst of packets can never take more
+   than one shot's worth at once. 7 hits x 15 = death. */
+function replyLife(){
+  const t = performance.now();
+  if (t - (G.lifeReplyAt || 0) < 300) return;
+  G.lifeReplyAt = t;
+  netSend({ t:'life', lf: P.life });
+}
+function resetDamageState(){
+  G.dmgQ.length = 0; G.dmgApplied = 0; G.lastDmgAt = 0; G.lifeReplyAt = 0;
+}
+function applyIncomingHits(n, lf){
   if (!P.alive || G.over) return;
+  if (typeof lf === 'number' && lf !== P.life){ replyLife(); return; }
   const hits = Math.max(0, Math.min(7, n | 0));
-  const hp = Math.max(0, 100 - 15 * hits);
-  if (hp < P.hp){ P.hp = hp; hurtFeedback(); updateHud(); }
+  if (hits <= G.dmgApplied) return;                 // already counted (duplicate report)
+  for (let i = G.dmgApplied + 1; i <= hits; i++) G.dmgQ.push(i);
+  G.dmgApplied = hits;
+  drainDamage();
+}
+function drainDamage(){
+  if (!G.dmgQ.length || !P.alive || G.over) return;
+  const t = performance.now();
+  if (t - (G.lastDmgAt || 0) < 120) return;
+  G.lastDmgAt = t;
+  const step = G.dmgQ.shift();
+  P.hp = Math.max(0, 100 - 15 * step);
+  hurtFeedback(); updateHud();
   if (P.hp <= 0) die();
 }
 function onSync(m){
   // the peer's own state, sent twice a second: repairs anything a lost packet broke
-  if (m.al){
-    if (!REMOTE.alive && Date.now() - (G.oppDiedAt || 0) > 1200){
-      REMOTE.alive = true; REMOTE.hp = m.hp == null ? 100 : m.hp;
-      oppChar.rotation.z = 0; oppChar.position.y = 0;
-    }
-    if (REMOTE.alive && typeof m.hp === 'number' && m.hp < REMOTE.hp) REMOTE.hp = m.hp;
+  if (Array.isArray(m.dl)) for (const pr of m.dl) if (pr && pr.length === 2) recordDeath(pr[0], pr[1]);
+  if (typeof m.lf === 'number' && m.lf > REMOTE.life){
+    REMOTE.life = m.lf; G.myHits = 0; G.killPred = false;   // they are on a newer life
   }
-  if (typeof m.h === 'number') applyIncomingHits(m.h);
-  // the peer reports its own kill count; mine is counted locally on my 7th hit
-  if (typeof m.k === 'number'){
-    const r = otherRole();
-    G.kills[r] = Math.max(G.kills[r] || 0, m.k | 0);
+  if (m.al && !REMOTE.alive && (m.lf == null || m.lf >= REMOTE.life)) reviveRemote(false);
+  if (m.al && REMOTE.alive && typeof m.hp === 'number' && m.hp < REMOTE.hp) REMOTE.hp = m.hp;
+  if (typeof m.h === 'number'){
+    if (typeof m.tl === 'number' && m.tl !== P.life) replyLife();   // their count is for an old life of mine
+    else applyIncomingHits(m.h, m.tl);
   }
   updateHud();
 }
-function predictKill(){
+function predictDown(){
+  // visual only: the model drops on the 7th hit, the point waits for the victim
   G.killPred = true;
-  G.kills[G.role] = (G.kills[G.role] || 0) + 1;
   REMOTE.hp = 0; REMOTE.alive = false; G.oppDiedAt = Date.now();
   oppChar.rotation.z = -1.35; oppChar.position.y = -.35;
-  feed('قتلت ' + (G.otherName || 'الخصم')); sfx.kill(); hitMarker(true);
-  G.myHits = 0;
-  netSend({ t:'sync', hp: Math.round(P.hp), al: P.alive ? 1 : 0, h: 0, k: G.kills[G.role] || 0 });
+  hitMarker(true);
   updateHud();
 }
 function die(){
   if (!P.alive) return;
   P.alive = false; P.hp = 0;
   G.myHits = 0;
-  const dm = { t:'dead', by: otherRole() };
+  G.dmgQ.length = 0; G.dmgApplied = 0;
+  const id = G.role + ':' + P.life;                 // one id per death, counted once
+  recordDeath(id, otherRole());
+  const dm = { t:'dead', by: otherRole(), d: id, lf: P.life };
   netSend(dm); setTimeout(() => netSend(dm), 280); setTimeout(() => netSend(dm), 900);
   $('deadOverlay').classList.add('on');
   $('deadBy').textContent = 'قتلك ' + (G.otherName || 'الخصم');
@@ -1991,27 +2108,38 @@ function die(){
   updateHud();
 }
 function respawnMe(){
-  const sp = spawnPoint(REMOTE.pos);
+  const sp = spawnPoint(REMOTE.pos).clone();
+  sp.x += rand(-.7, .7); sp.z += rand(-.7, .7);      // never on top of the opponent
   P.pos.copy(sp); P.vel.set(0,0,0);
   P.hp = 100; P.alive = true; recoilPitch = 0;
+  P.life = newLifeId();                              // a new life: old damage and old hits die with the last one
+  resetDamageState();
   P.yaw = Math.atan2(-(REMOTE.pos.x - sp.x), -(REMOTE.pos.z - sp.z));
   $('deadOverlay').classList.remove('on');
-  const rm = { t:'respawn', x: +sp.x.toFixed(2), z: +sp.z.toFixed(2) };
+  spawnWarp(sp.x, sp.z);
+  const rm = { t:'respawn', x: +sp.x.toFixed(2), z: +sp.z.toFixed(2), lf: P.life };
   netSend(rm); setTimeout(() => netSend(rm), 300); setTimeout(() => netSend(rm), 950);
   G.myHits = 0; G.killPred = false;
   updateHud();
 }
-function onOpponentDied(by){
-  // the death message is repeated for reliability: act on the first one only
-  if (Date.now() - (G.lastDeadAt || 0) < 1600) return;
+function onOpponentDied(by, id){
+  // the death message is repeated for reliability: the id makes it count once
+  const fresh = recordDeath(id, by);
+  if (fresh && by === G.role){ feed('قتلت ' + (G.otherName || 'الخصم')); sfx.kill(); hitMarker(true); }
+  if (Date.now() - (G.lastDeadAt || 0) < 400) return;
   G.lastDeadAt = Date.now();
-  if (by === G.role && !G.killPred){ feed('قتلت ' + (G.otherName || 'الخصم')); sfx.kill(); hitMarker(true); }
   G.killPred = false;
   G.myHits = 0;
   REMOTE.alive = false; REMOTE.hp = 0; G.oppDiedAt = Date.now();
   oppChar.rotation.z = -1.35;
   oppChar.position.y = -.35;
   updateHud();
+}
+function reviveRemote(warp){
+  const wasDown = !REMOTE.alive;
+  REMOTE.alive = true; REMOTE.hp = 100;
+  oppChar.visible = true; oppChar.rotation.z = 0; oppChar.rotation.x = 0; oppChar.position.y = 0;
+  if (warp && wasDown) spawnWarp(REMOTE.pos.x, REMOTE.pos.z);
 }
 
 let remoteFlashT = 0;
@@ -2166,7 +2294,7 @@ function updateViewModel(dt){
   // reload animation: dip the gun down and roll it
   let reloadDip = 0;
   if (G.reloading){
-    const p = clamp(1 - (G.reloadEnd - nowMs()) / 1250, 0, 1);
+    const p = clamp(1 - (G.reloadEnd - nowMs()) / myWeapon().reload, 0, 1);
     reloadDip = Math.sin(p * Math.PI) * 1;
   }
   vmRig.rotation.x = VM_BASE.rotX + kick * .16 + Math.sin(performance.now()/2400) * .006 + reloadDip * .85;
@@ -2189,26 +2317,77 @@ function updateViewModel(dt){
   if (Math.abs(camera.fov - targetFov) > .05){ camera.fov = lerp(camera.fov, targetFov, Math.min(1, dt*10)); camera.updateProjectionMatrix(); }
 }
 
+/* a respawn is the only time the opponent's model may jump, and it shows this
+   ring and beam so everyone can see it is a spawn, not a glitch */
+const warpRingGeo = new THREE.RingGeometry(.34, .56, 30);
+const warpBeamGeo = new THREE.CylinderGeometry(.30, .46, 2.7, 16, 1, true);
+function spawnWarp(x, z){
+  try {
+    const ring = new THREE.Mesh(warpRingGeo, new THREE.MeshBasicMaterial({
+      color: 0x63d3ff, transparent: true, opacity: .95, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(x, .05, z);
+    const beam = new THREE.Mesh(warpBeamGeo, new THREE.MeshBasicMaterial({
+      color: 0x9ecbff, transparent: true, opacity: .34, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+    beam.position.set(x, 1.35, z);
+    scene.add(ring); scene.add(beam);
+    const t0 = performance.now();
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / 900);
+      ring.scale.setScalar(1 + k * 2.6); ring.material.opacity = .95 * (1 - k);
+      beam.material.opacity = .34 * (1 - k); beam.scale.set(1 - k * .45, 1, 1 - k * .45);
+      if (k < 1) requestAnimationFrame(step);
+      else { scene.remove(ring); scene.remove(beam); ring.material.dispose(); beam.material.dispose(); }
+    };
+    requestAnimationFrame(step);
+    puff(new THREE.Vector3(x, .35, z), .55, .55, 0x9ecbff, .5);
+  } catch(e){ window.__errs.push('warp:' + e.message); }
+}
+
 function updateRemote(dt){
   if (!G.oppPresent){ oppChar.visible = false; return; }
   oppChar.visible = REMOTE.alive || REMOTE.hp <= 0;
 
   // interpolation ~110ms behind
   const buf = REMOTE.buf;
+  let tx = REMOTE.pos.x, tz = REMOTE.pos.z;
   if (buf.length){
-    const renderAt = Date.now() - 110;
-    let a = buf[0], b = buf[buf.length-1];
-    for (let i=0;i<buf.length-1;i++){
-      if (buf[i].at <= renderAt && buf[i+1].at >= renderAt){ a = buf[i]; b = buf[i+1]; break; }
+    const newest = buf[buf.length - 1];
+    if (Date.now() - newest.at > 700){
+      REMOTE.speed = 0;                       // link stalled: hold still instead of guessing
+    } else {
+      const renderAt = Date.now() - 110;
+      let a = buf[0], b = newest;
+      for (let i=0;i<buf.length-1;i++){
+        if (buf[i].at <= renderAt && buf[i+1].at >= renderAt){ a = buf[i]; b = buf[i+1]; break; }
+      }
+      const span = Math.max(1, b.at - a.at);
+      const t = clamp((renderAt - a.at) / span, 0, 1);
+      tx = lerp(a.x, b.x, t);
+      tz = lerp(a.z, b.z, t);
+      REMOTE.yaw = lerpAngle(a.yaw, b.yaw, t);
+      REMOTE.pitch = lerp(a.pitch || 0, b.pitch || 0, t);
+      REMOTE.speed = b.sp || 0;
     }
-    const span = Math.max(1, b.at - a.at);
-    const t = clamp((renderAt - a.at) / span, 0, 1);
-    REMOTE.pos.x = lerp(a.x, b.x, t);
-    REMOTE.pos.z = lerp(a.z, b.z, t);
-    REMOTE.yaw = lerpAngle(a.yaw, b.yaw, t);
-    REMOTE.pitch = lerp(a.pitch || 0, b.pitch || 0, t);
-    REMOTE.speed = b.sp || 0;
   }
+  // never warp: the body slides toward where it should be at a running pace, so a
+  // burst of late packets can only make it run, not teleport. Only a respawn snaps.
+  const beforeX = REMOTE.pos.x, beforeZ = REMOTE.pos.z;
+  if (REMOTE.snapNext){
+    REMOTE.snapNext = false;
+    REMOTE.pos.x = tx; REMOTE.pos.z = tz;
+    G.snaps = (G.snaps || 0) + 1;
+  } else {
+    const jx = tx - REMOTE.pos.x, jz = tz - REMOTE.pos.z;
+    const jd = Math.hypot(jx, jz);
+    if (jd > (G.jumpMax || 0)){ G.jumpMax = jd; G.jumpAt = Date.now(); }
+    const maxStep = 7.4 * dt + .02;
+    if (jd <= maxStep){ REMOTE.pos.x = tx; REMOTE.pos.z = tz; }
+    else { REMOTE.pos.x += jx / jd * maxStep; REMOTE.pos.z += jz / jd * maxStep; }
+  }
+  const moved = Math.hypot(REMOTE.pos.x - beforeX, REMOTE.pos.z - beforeZ);
+  if (moved > (G.stepMax || 0)) G.stepMax = moved;
 
   oppChar.position.set(REMOTE.pos.x, REMOTE.alive ? 0 : -.35, REMOTE.pos.z);
   oppChar.rotation.y = REMOTE.yaw;
@@ -2276,7 +2455,7 @@ function tickClock(dt){
   G.remain = G.dur * 1000 - (Date.now() - G.startAt);
   if (G.remain <= 0){
     G.remain = 0;
-    if (G.role === 'host') netSend({ t:'end', a: G.kills.host, b: G.kills.guest });
+    if (G.role === 'host') netSend({ t:'end', a: killsOf('host'), b: killsOf('guest'), dl: ledgerPairs() });
     endMatch();
   }
 }
@@ -2291,6 +2470,7 @@ function loop(){
     if (!P.alive && t > G.respawnAt) respawnMe();
     if (G.reloading && t > G.reloadEnd) finishReload();
     if (input.fire) fire();
+    drainDamage();
   }
 
   updatePlayer(dt);
@@ -2313,7 +2493,7 @@ function loop(){
   netAcc += dt;
   if (netAcc > 0.055 && G.running && !G.over){
     netAcc = 0;
-    netSend({ t:'st', x: +P.pos.x.toFixed(2), z: +P.pos.z.toFixed(2), a: +P.yaw.toFixed(2), p: +P.pitch.toFixed(2), s: +P.speed.toFixed(1) });
+    netSend({ t:'st', q: ++G.seq, lf: P.life, x: +P.pos.x.toFixed(2), z: +P.pos.z.toFixed(2), a: +P.yaw.toFixed(2), p: +P.pitch.toFixed(2), s: +P.speed.toFixed(1) });
   }
   // authoritative-ish state sync twice a second (repairs lost packets)
   if (G.running && !G.over){
@@ -2321,7 +2501,7 @@ function loop(){
     if (syncAcc > .5){
       syncAcc = 0;
       netSend({ t:'sync', hp: Math.round(P.hp), al: P.alive ? 1 : 0, h: G.myHits || 0,
-                k: G.kills[G.role] || 0, s: [G.kills.host || 0, G.kills.guest || 0] });
+                lf: P.life, tl: REMOTE.life, dl: ledgerPairs() });
     }
   }
   // host clock sync
@@ -2528,6 +2708,9 @@ window.WAR = {
   opp: { holder: glbHolder, bones: glbBones, aim: AIM, get ready(){ return glbReady; }, pose: poseOppArms, gun: () => glbGun },
   vm: { rig: vmRig, gun: vmGun, cam: vmCam, flash: vmFlash, base: VM_BASE, mat: MAT, hands: [rightHand, leftHand], vmScene },
   fire, startMatch, endMatch, hostMatch, joinMatch, respawnMe,
+  deaths: () => ({ ...G.deaths }),
+  resetJump(){ G.jumpMax = 0; G.jumpAt = 0; G.stepMax = 0; G.snaps = 0; },
+  oppModel(){ return { x: oppChar.position.x, y: oppChar.position.y, z: oppChar.position.z, alive: REMOTE.alive }; },
   setMove(x, y){ input.mx = x; input.my = y; },
   look(yaw, pitch){ P.yaw = yaw; P.pitch = pitch; },
   teleport(x, z){ P.pos.set(x, 0, z); },
@@ -2550,7 +2733,10 @@ window.WAR = {
   state(){
     return {
       role: G.role, running: G.running, over: G.over, paused: G.paused,
-      kills: { ...G.kills }, hp: P.hp, alive: P.alive, ammo: G.ammo,
+      kills: { host: killsOf('host'), guest: killsOf('guest') }, deaths: Object.keys(G.deaths).length,
+      life: P.life, oppLife: REMOTE.life, dmgQ: G.dmgQ.length,
+      jumpMax: +(G.jumpMax || 0).toFixed(2), stepMax: +(G.stepMax || 0).toFixed(2), snaps: G.snaps || 0,
+      hp: P.hp, alive: P.alive, ammo: G.ammo,
       pos: { x: +P.pos.x.toFixed(2), z: +P.pos.z.toFixed(2) },
       yaw: +P.yaw.toFixed(3),
       opp: { present: G.oppPresent, alive: REMOTE.alive, hp: REMOTE.hp, x: +REMOTE.pos.x.toFixed(2), z: +REMOTE.pos.z.toFixed(2) },
