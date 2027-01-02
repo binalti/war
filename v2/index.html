@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020420">
+<html lang="ar" dir="rtl" data-build="202701020450">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1379,9 +1379,9 @@ const MAT = {
   gunSer:   new THREE.MeshStandardMaterial({ color: 0x59636e, metalness: .8, roughness: .3 }),
   gripDark: new THREE.MeshStandardMaterial({ color: 0x352b20, metalness: .12, roughness: .78, bumpMap: LEATHER_BUMP, bumpScale: .0028 }),
   gunPoly:  new THREE.MeshStandardMaterial({ color: 0x544534, metalness: .28, roughness: .58, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .003, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.7, .7) }),
-  glove:    new THREE.MeshStandardMaterial({ color: 0x5c4e3f, metalness: .05, roughness: .86, envMapIntensity: .55, bumpMap: LEATHER_BUMP, bumpScale: .006, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
-  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x6e5d49, metalness: .06, roughness: .78, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .005, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.9, .9) }),
-  gloveDark:new THREE.MeshStandardMaterial({ color: 0x2a241d, metalness: .05, roughness: .92, envMapIntensity: .4, bumpMap: LEATHER_BUMP, bumpScale: .004 }),
+  glove:    new THREE.MeshStandardMaterial({ color: 0x2e333b, metalness: .05, roughness: .86, envMapIntensity: .55, bumpMap: LEATHER_BUMP, bumpScale: .006, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
+  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x474e59, metalness: .06, roughness: .78, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .005, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.9, .9) }),
+  gloveDark:new THREE.MeshStandardMaterial({ color: 0x15181c, metalness: .05, roughness: .92, envMapIntensity: .4, bumpMap: LEATHER_BUMP, bumpScale: .004 }),
   skin:     new THREE.MeshStandardMaterial({ color: 0x9a6a4c, metalness: 0, roughness: .78 }),
   hair:     new THREE.MeshStandardMaterial({ color: 0x14100e, metalness: 0, roughness: .95 }),
   sleeve:   new THREE.MeshStandardMaterial({ color: 0x2a3138, metalness: .06, roughness: .92 }),
@@ -1586,9 +1586,12 @@ for (let i = 0; i < 3; i++){
 }
 // four fingers wrapping the front strap: separate rounded segments, so the fist reads as a hand
 for (let i = 0; i < 4; i++){
-  const y = -.0125 - i * .0165, z = .020 - i * .0022;
-  rightHand.add(seg([-.0350, y, z + .020], [-.0356, y - .004, z - .012], .0078 - i * .0006, MAT.glove));
-  rightHand.add(seg([-.0356, y - .004, z - .012], [-.0240, y - .008, z - .030], .0066 - i * .0005, MAT.gloveHi));
+  const y = -.0130 - i * .0172, z = .018 - i * .0020;
+  // knuckle on the visible flank, then the finger curling round to the front strap
+  rightHand.add(seg([-.0400, y, z + .022], [-.0408, y - .004, z - .010], .0072 - i * .0005, MAT.gloveHi));
+  rightHand.add(seg([-.0408, y - .004, z - .010], [-.0250, y - .009, z - .031], .0060 - i * .0004, MAT.gloveHi));
+  // dark seam under the finger so the gap between fingers reads
+  rightHand.add(seg([-.0404, y - .0086, z + .020], [-.0410, y - .0122, z - .008], .0022, MAT.gloveDark));
 }
 // thumb laid along the frame's left side
 rightHand.add(seg([-.0300, -.006, .048], [-.0265, .001, .014], .0080, MAT.glove));
@@ -1603,9 +1606,10 @@ for (let i = 0; i < 3; i++){
   rightHand.add(seg([-.0345, y, .058], [-.0345, y - .001, .038], .0038, MAT.gloveHi));
 }
 rightHand.add(seg([-.0285, -.070, .052], [-.0290, -.070, .026], .0055, MAT.gloveDark));
-rightHand.position.set(.006, -.030, .014);
-rightHand.scale.setScalar(.92);
+rightHand.position.set(.002, -.012, .012);
+rightHand.scale.setScalar(1.10);
 vmRig.add(rightHand);
+
 
 /* support hand stays behind the pistol, only the cuff shows */
 const leftHand = new THREE.Group();
@@ -2233,9 +2237,9 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.040, -.074, -.330),
+  hip: new THREE.Vector3(.040, -.052, -.330),
   ads: new THREE.Vector3(.0, -.058, -.315),
-  scale: .90, rotX: -.02, rotY: .24, rotZ: -.03
+  scale: .90, rotX: -.02, rotY: .34, rotZ: -.03
 };
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
