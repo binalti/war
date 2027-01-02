@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021720">
+<html lang="ar" dir="rtl" data-build="202701021730">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -2773,19 +2773,16 @@ const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
       [-.0030, y0 - .0068, .0158],
       [ F.tip,  F.ty, F.tz]
     ];
-    handTube(Pf, ctrl, [.0050*w, .0052*w, .0049*w, .0045*w, .0040*w, .0030*w], 8, 1.12, .78, 16);
+    handTube(Pf, ctrl, [.0074*w, .0077*w, .0074*w, .0069*w, .0062*w, .0046*w], 10, 1.10, .82, 18);
     rightHand.add(handMesh(Pf, HN));
-    const K = new THREE.Mesh(new THREE.SphereGeometry(.0060 * w, 10, 8), HH);
-    K.position.set(-.0252, y0 + .0012, .0452);
-    rightHand.add(K);
   }
   /* thumb: out of the palm, along the near side of the frame, angled up */
   handTube(P, [
-    [-.0178, -.0130, .0480],
-    [-.0205, -.0040, .0340],
-    [-.0195, .0015, .0180],
+    [-.0135, -.0125, .0510],
+    [-.0198, -.0042, .0350],
+    [-.0192, .0015, .0180],
     [-.0148, .0048, .0020]
-  ], [.0058, .0058, .0050, .0036], 8, 1.10, .85, 12);
+  ], [.0082, .0076, .0060, .0040], 10, 1.10, .85, 14);
   /* tendon ridges, buried in the back of the palm */
   for (let i = 0; i < 4; i++){
     const y = -.0095 - i * .0140;
@@ -2844,27 +2841,23 @@ const leftHand = new THREE.Group();
       [ .0130, HG.y + .039, z0 - .0018],
       [-.0090, HG.y + .032, z0 - .0020],
       [-.0250, HG.y + .010, z0 - .0022]
-    ], [.0056*w, .0059*w, .0056*w, .0052*w, .0048*w, .0040*w], 8, 1.12, .80, 16);
+    ], [.0098*w, .0102*w, .0098*w, .0092*w, .0084*w, .0066*w], 10, 1.10, .84, 18);
     leftHand.add(handMesh(Fg, HN));
-    const K = new THREE.Mesh(new THREE.SphereGeometry(.0058 * w, 10, 8), HH);
-    K.position.set(.0338, HG.y + .004, z0); leftHand.add(K);
   }
   /* thumb along the far flank, pointing forward */
   const T = [];
   handTube(T, [
-    [.0290, HG.y - .010, HG.z + .034],
-    [.0330, HG.y - .014, HG.z + .010],
+    [.0300, HG.y - .008, HG.z + .040],
+    [.0334, HG.y - .014, HG.z + .010],
     [.0322, HG.y - .008, HG.z - .014],
     [.0286, HG.y + .002, HG.z - .032]
-  ], [.0056, .0056, .0048, .0034], 8, 1.10, .85, 12);
+  ], [.0080, .0074, .0058, .0038], 10, 1.10, .85, 14);
   leftHand.add(handMesh(T, HN));
   /* wrist and cuff at the back of the hand, then the sleeve running back and down */
   leftHand.add(bar(.030, .026, .030, .007, .0016, HD, .0300, HG.y - .016, HG.z + .062, .18, 0, 0));
   leftHand.add(bar(.033, .009, .033, .004, .0012, HH, .0300, HG.y - .010, HG.z + .070, .18, 0, 0));
   leftHand.add(bar(.031, .009, .031, .004, .0012, MAT.vmCuff, .0300, HG.y - .022, HG.z + .058, .18, 0, 0));
-  leftHand.add(taperSeg([.0290, HG.y - .026, HG.z + .080], [.0060, -.1350, -.0950], .0090, .0108, MAT.vmSleeveDark));
-  leftHand.add(taperSeg([.0060, -.1300, -.1000], [-.0240, -.2600, -.0620], .0102, .0122, MAT.vmSleeveDark, 12));
-  leftHand.add(taperSeg([.0180, -.0800, -.0450], [.0148, -.0880, -.0520], .0166, .0166, MAT.vmCuff, 10));
+  leftHand.add(taperSeg([.0300, HG.y - .030, HG.z + .074], [.0350, -.0400, .0080], .0132, .0152, MAT.vmSleeveDark));
 }
 leftHand.position.set(0, 0, 0);
 leftHand.scale.setScalar(1.0);
@@ -3054,7 +3047,7 @@ new GLTFLoader().load(GLB_URL, (g) => {
 function dressCharacter(){
   const B = glbBones;
   const dark = new THREE.MeshStandardMaterial({ color: 0x2b2f28, roughness: .78, metalness: .18, envMapIntensity: .8 });
-  const lens = new THREE.MeshStandardMaterial({ color: 0x1d3a44, emissive: 0x2a6f7d, emissiveIntensity: .5, roughness: .25, metalness: .5 });
+  const lens = new THREE.MeshStandardMaterial({ color: 0x12262d, emissive: 0x1d4c55, emissiveIntensity: .35, roughness: .3, metalness: .5 });
   const put = (boneName, mesh, dx, dy, dz) => {
     const b = B[boneName]; if (!b) return null;
     const w = new THREE.Vector3(); b.getWorldPosition(w);
@@ -3067,11 +3060,16 @@ function dressCharacter(){
   /* a real helmet shell: a dome that covers the whole head, so the pale scalp and the band
      across it are gone and the head reads as a soldier's head from any angle */
   const helmMat = new THREE.MeshStandardMaterial({ color: 0x3a4136, roughness: .86, metalness: .12, envMapIntensity: .75 });
-  const helm = new THREE.Mesh(new THREE.SphereGeometry(.128, 20, 14, 0, Math.PI * 2, 0, Math.PI * .58), helmMat);
-  helm.scale.set(1.0, .96, 1.08);
-  put('mixamorigHead', helm, 0, .062, -.004);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.132, .134, .022, 20), helmMat);
-  put('mixamorigHead', brim, 0, .030, -.004);
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(.152, 22, 16, 0, Math.PI * 2, 0, Math.PI * .60), helmMat);
+  helm.scale.set(1.0, .94, 1.06);
+  put('mixamorigHead', helm, 0, .060, -.004);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.156, .158, .026, 22), helmMat);
+  put('mixamorigHead', brim, 0, .022, -.004);
+  /* dark face mask: the face reads as a shadow under the helmet instead of a pale blob */
+  const maskMat = new THREE.MeshStandardMaterial({ color: 0x14181a, roughness: .92, metalness: .06, envMapIntensity: .5 });
+  const mask = new THREE.Mesh(new THREE.BoxGeometry(.150, .115, .085), maskMat);
+  mask.scale.set(1, 1, 1);
+  put('mixamorigHead', mask, 0, .010, -.086);
   /* shoulder caps: the arms stop reading as tubes coming out of the torso */
   const pad = new THREE.MeshStandardMaterial({ color: 0x343a30, roughness: .88, metalness: .10, envMapIntensity: .7 });
   for (const side of ['Right', 'Left']){
