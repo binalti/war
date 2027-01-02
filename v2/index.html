@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020450">
+<html lang="ar" dir="rtl" data-build="202701020500">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1374,11 +1374,11 @@ LEATHER_BUMP.repeat.set(3, 3);
 METAL_BUMP.repeat.set(2, 2);
 
 const MAT = {
-  gunMetal: new THREE.MeshStandardMaterial({ color: 0x7c8794, metalness: .84, roughness: .24, envMapIntensity: 1.7, bumpMap: METAL_BUMP, bumpScale: .0022, normalMap: METAL_N, normalScale: new THREE.Vector2(.55, .55) }),
+  gunMetal: new THREE.MeshStandardMaterial({ color: 0x69737f, metalness: .84, roughness: .24, envMapIntensity: 1.7, bumpMap: METAL_BUMP, bumpScale: .0022, normalMap: METAL_N, normalScale: new THREE.Vector2(.55, .55) }),
   gunDark:  new THREE.MeshStandardMaterial({ color: 0x1a1e23, metalness: .62, roughness: .34, envMapIntensity: 1.1 }),
   gunSer:   new THREE.MeshStandardMaterial({ color: 0x59636e, metalness: .8, roughness: .3 }),
-  gripDark: new THREE.MeshStandardMaterial({ color: 0x352b20, metalness: .12, roughness: .78, bumpMap: LEATHER_BUMP, bumpScale: .0028 }),
-  gunPoly:  new THREE.MeshStandardMaterial({ color: 0x544534, metalness: .28, roughness: .58, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .003, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.7, .7) }),
+  gripDark: new THREE.MeshStandardMaterial({ color: 0x2a2119, metalness: .12, roughness: .78, bumpMap: LEATHER_BUMP, bumpScale: .0028 }),
+  gunPoly:  new THREE.MeshStandardMaterial({ color: 0x2b3036, metalness: .35, roughness: .55, envMapIntensity: .8, bumpMap: LEATHER_BUMP, bumpScale: .003, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.7, .7) }),
   glove:    new THREE.MeshStandardMaterial({ color: 0x2e333b, metalness: .05, roughness: .86, envMapIntensity: .55, bumpMap: LEATHER_BUMP, bumpScale: .006, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
   gloveHi:  new THREE.MeshStandardMaterial({ color: 0x474e59, metalness: .06, roughness: .78, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .005, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.9, .9) }),
   gloveDark:new THREE.MeshStandardMaterial({ color: 0x15181c, metalness: .05, roughness: .92, envMapIntensity: .4, bumpMap: LEATHER_BUMP, bumpScale: .004 }),
@@ -1482,14 +1482,24 @@ function makePistol(){
   g.add(bx(.0035, .0035, .002, MAT.gunMetal, -.006, CY + SH/2 + .009, .027)); // rear dots
   g.add(bx(.0035, .0035, .002, MAT.gunMetal, .006, CY + SH/2 + .009, .027));
 
+  /* ---- detail on the near flank (-X), the side the camera looks at ---- */
+  g.add(bx(.0025, .008, .034, MAT.gunDark, -SW/2 - .0008, CY - .004, -.014));   // slide stop lever
+  g.add(bx(.0025, .005, .010, MAT.gunDark, -SW/2 - .0008, CY + .008, .004));    // takedown notch
+  for (let i = 0; i < 2; i++)
+    g.add(bx(.0018, .0022, SL * .62, MAT.gunDark, -SW/2 - .0006, CY + .004 - i * .008, -.048));
+  for (let i = 0; i < 3; i++)
+    g.add(bx(.0022, SH * .46, .0024, MAT.gunSer, -SW/2 - .0006, CY, -.112 + i * .0056));
+  g.add(bx(.0022, .010, .004, MAT.gunDark, -SW/2 - .0006, CY - .006, -.100));   // front sight base shadow
+
   /* ---- frame ---- */
   g.add(bar(.024, .019, .152, .004, .0012, MAT.gunPoly, 0, .020, -.040));    // frame rails
   g.add(bx(.026, .015, .092, MAT.gunPoly, 0, .013, -.086));    // dust cover
   for (let i = 0; i < 3; i++)                                   // accessory rail slots
     g.add(bx(.0275, .004, .006, MAT.gunDark, 0, .008, -.072 - i * .017));
-  // trigger guard
-  g.add(bx(.024, .008, .056, MAT.gunPoly, 0, -.013, -.020));
-  g.add(bx(.024, .028, .008, MAT.gunPoly, 0, .001, -.047));
+  // trigger guard: an open loop, so daylight shows through it
+  g.add(bx(.022, .007, .054, MAT.gunPoly, 0, -.0205, -.024));   // bottom strap
+  g.add(bx(.022, .030, .007, MAT.gunPoly, 0, -.008, -.049));    // front post
+  g.add(bx(.022, .014, .007, MAT.gunPoly, 0, -.016, .001));     // rear post
   // trigger blade
   g.add(bx(.006, .019, .006, MAT.gunDark, 0, .001, -.021, .22));
   // takedown / slide stop details
@@ -1547,25 +1557,32 @@ const myWeapon = () => G.role === 'host' ? WEAPONS.heavy : WEAPONS.normal;
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xd8a63a, metalness: 1.0, roughness: .28 });
 function dressHeavyGun(g){
   const CY = .046;
-  // long ported compensator
-  g.add(bx(.034, .032, .088, MAT.gunMetal, 0, CY, -.196));
-  for (let i = 0; i < 4; i++) g.add(bx(.036, .007, .007, MAT.gunDark, 0, CY + .012, -.166 - i * .020));
-  g.add(bx(.036, .005, .070, GOLD, 0, CY - .015, -.196));
-  // extended magazine
-  g.add(bx(.030, .062, .052, MAT.gunDark, 0, -.112, .060, -.20));
-  g.add(bx(.032, .008, .054, GOLD, 0, -.140, .060, -.20));
-  // gold slide trim + top rail
-  g.add(bx(.030, .004, .150, GOLD, 0, CY + .017, -.052));
-  for (let i = 0; i < 5; i++) g.add(bx(.026, .006, .010, MAT.gunMetal, 0, CY + .022, -.010 - i * .026));
-  // bigger iron sights
-  g.add(bx(.0055, .012, .008, GOLD, 0, CY + .024, -.126));
-  g.add(bx(.022, .012, .010, GOLD, 0, CY + .024, .030));
+  /* exposed barrel past the slide: the step where the slide ends and steel shows */
+  const brl = new THREE.Mesh(new THREE.CylinderGeometry(.0092, .0092, .062, 16), MAT.gunMetal);
+  brl.rotation.x = Math.PI/2; brl.position.set(0, CY - .002, -.168); brl.castShadow = true; g.add(brl);
+  // muzzle crown
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.0105, .0105, .010, 16), MAT.gunDark);
+  crown.rotation.x = Math.PI/2; crown.position.set(0, CY - .002, -.198); g.add(crown);
+  const bore2 = new THREE.Mesh(new THREE.CylinderGeometry(.0052, .0052, .011, 14), MAT.gunDark);
+  bore2.rotation.x = Math.PI/2; bore2.position.set(0, CY - .002, -.2005); g.add(bore2);
+  /* low rib over the barrel with the front sight on top of it */
+  g.add(bx(.020, .006, .064, MAT.gunMetal, 0, CY + .010, -.170));
+  g.add(bx(.0050, .011, .008, MAT.gunDark, 0, CY + .017, -.186));   // front blade
+  /* two small comp cuts at the front of the slide, dark, to break the pale face */
+  for (let i = 0; i < 2; i++) g.add(bx(.0295, .020, .005, MAT.gunDark, 0, CY, -.126 - i * .008));
+  /* extended magazine: dark body, thin gold witness line */
+  g.add(bx(.028, .058, .048, MAT.gunDark, 0, -.110, .060, -.20));
+  g.add(bx(.030, .005, .050, GOLD, 0, -.136, .060, -.20));
+  /* slim gold band at the muzzle keeps the host weapon recognisable */
+  g.add(bx(.023, .0035, .006, GOLD, 0, CY - .002, -.203));
+  /* rear sight kept tall so the sight line reads */
+  g.add(bx(.021, .012, .010, MAT.gunDark, 0, CY + .019, .028));
   return g;
 }
 
 const vmGun = new THREE.Group();
 const gunNormal = makePistol();
-const gunHeavy = dressHeavyGun(makePistol()); gunHeavy.scale.setScalar(1.10);
+const gunHeavy = dressHeavyGun(makePistol()); gunHeavy.scale.setScalar(1.00);
 vmGun.add(gunNormal); vmGun.add(gunHeavy);
 vmGun.userData.slide = gunNormal.userData.slide;
 function applyWeaponVisual(){
@@ -1595,6 +1612,9 @@ for (let i = 0; i < 4; i++){
 }
 // thumb laid along the frame's left side
 rightHand.add(seg([-.0300, -.006, .048], [-.0265, .001, .014], .0080, MAT.glove));
+// thumb laid along the frame, pointing at the muzzle
+rightHand.add(seg([-.0290, -.004, .040], [-.0325, .000, -.004], .0078, MAT.gloveHi));
+rightHand.add(seg([-.0325, .000, -.004], [-.0335, .002, -.030], .0068, MAT.gloveHi));
 rightHand.add(seg([-.0265, .001, .014], [-.0180, .007, -.008], .0070, MAT.glove));
 // wrist and forearm as one taper, so there is no waist between hand and arm
 rightHand.add(seg([-.0195, -.052, .050], [-.0300, -.132, .102], .0210, MAT.glove));
@@ -1606,6 +1626,12 @@ for (let i = 0; i < 3; i++){
   rightHand.add(seg([-.0345, y, .058], [-.0345, y - .001, .038], .0038, MAT.gloveHi));
 }
 rightHand.add(seg([-.0285, -.070, .052], [-.0290, -.070, .026], .0055, MAT.gloveDark));
+// three gloved fingers of the support hand wrap across the front of the grip
+for (let i = 0; i < 3; i++){
+  const yy = -.030 - i * .0125;
+  rightHand.add(seg([-.0335, yy, .030], [-.0290, yy - .004, .006], .0062, MAT.glove));
+  rightHand.add(seg([-.0290, yy - .004, .006], [-.0135, yy - .007, -.004], .0054, MAT.glove));
+}
 rightHand.position.set(.002, -.012, .012);
 rightHand.scale.setScalar(1.10);
 vmRig.add(rightHand);
@@ -2237,9 +2263,9 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.040, -.052, -.330),
+  hip: new THREE.Vector3(.040, -.040, -.360),
   ads: new THREE.Vector3(.0, -.058, -.315),
-  scale: .90, rotX: -.02, rotY: .34, rotZ: -.03
+  scale: .80, rotX: -.02, rotY: .30, rotZ: -.03
 };
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
