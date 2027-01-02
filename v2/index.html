@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020620">
+<html lang="ar" dir="rtl" data-build="202701020650">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1342,6 +1342,52 @@ function buildArena(TH){
       blade.rotation.y = ry; blade.rotation.x = -.35; AG.add(blade);
     }
   }
+  /* ---------- neon hall: a lit sign gantry hung from the ceiling ---------- */
+  if (TH === MAPS.neon){
+    const gy = CEIL - .55, gz = 0, span = H*2 - .9;
+    const gant = new THREE.MeshStandardMaterial({ color: 0x4a3556, roughness: .5, metalness: .7 });
+    const glowA = new THREE.MeshBasicMaterial({ color: TH.stripA });
+    const glowB = new THREE.MeshBasicMaterial({ color: TH.stripB });
+    /* twin chords with zig-zag webbing: reads as a truss at distance */
+    for (const oy of [-.17, .17]){
+      const chord = new THREE.Mesh(new THREE.BoxGeometry(span, .11, .11), gant);
+      chord.position.set(0, gy + oy, gz); AG.add(chord);
+    }
+    for (let x = -span/2 + .5; x < span/2; x += .85){
+      const web = new THREE.Mesh(new THREE.BoxGeometry(.06, .40, .06), gant);
+      web.position.set(x, gy, gz); web.rotation.z = .62; AG.add(web);
+    }
+    /* hung from the ceiling on short rods, so nothing stands in the play area */
+    for (let x = -span/2 + 1.2; x < span/2; x += 3.6){
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, CEIL - gy - .2, 6), gant);
+      rod.position.set(x, (CEIL + gy)/2 + .1, gz); AG.add(rod);
+    }
+    /* lit panel hanging under the truss */
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.30, .10), gant);
+    frame.position.set(0, gy - .72, gz); AG.add(frame);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(6.0, 1.02, .05), glowA);
+    panel.position.set(0, gy - .72, gz + .06); AG.add(panel);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(6.0, .12, .05), glowB);
+    bar.position.set(0, gy - .18, gz + .06); AG.add(bar);
+    for (const sx of [-2.4, 2.4]){
+      const hang = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .30, 6), gant);
+      hang.position.set(sx, gy - .10, gz); AG.add(hang);
+    }
+    /* light strip running the full span, so the gantry reads from any angle */
+    for (const sx of [-1, 1]){
+      const len = span/2 - 3.4;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(len, .10, .06), glowB);
+      strip.position.set(sx * (3.4 + len/2), gy + .17, gz - .09); AG.add(strip);
+    }
+    /* floodlight cans along the truss, aimed down into the hall */
+    for (const sx of [-9.6, -6.4, 6.4, 9.6]){
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(.20, .24, .36, 12), gant);
+      can.position.set(sx, gy - .40, gz); can.rotation.x = .42; AG.add(can);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(.17, .17, .04, 12), glowB);
+      lens.position.set(sx, gy - .57, gz + .15); lens.rotation.x = .42; AG.add(lens);
+    }
+  }
+
   /* ---------- open-air maps: one built structure each ---------- */
   if (TH === MAPS.desert){
     /* timber watchtower on the far corner: legs, deck, railing, ladder, shade roof */
