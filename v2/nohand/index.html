@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021305">
+<html lang="ar" dir="rtl" data-build="202701021345">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1122,12 +1122,13 @@ const MAPS = {
   desert: {
     name: 'الصحراء', tag: 'صحراء', noCeil: true, ceilH: 5.0,
     lamps: [[-8,-8],[8,8],[-8,8],[8,-8],[0,0]],
-    sky: 0x9a6440, fog: 0x9a6440, fogD: 0.011,
-    floor: 0xe6c79a, wall: 0xd9bb90, ceil: 0x2a1f14, beam: 0x3d2c1a,
+    sky: 0xc99a6a, fog: 0xd8a878, fogD: 0.017,
+    floor: 0xd9b483, floorTint: 1.0, wall: 0xe0c296, ceil: 0x2a1f14, beam: 0x3d2c1a,
     stripA: 0xffc46b, stripB: 0xff8a3d, paint: 0xffb057,
     crate: 0xb99a6a, metal: 0xc9b08a, barrelA: 0x8a5a34, barrelB: 0x6a5a44,
-    amb: [0xffd9a8, 1.10], hemi: [0xffe0b0, 0x5a4630, 1.30],
-    rim: [0xffb36b, 1.15], dir: [0xffe8c0, 1.95],
+    amb: [0xffc890, 1.06], hemi: [0xfff0d4, 0x8a6038, 1.42],
+    rim: [0xff8a3a, 1.55], dir: [0xfff6e0, 2.45],
+    sunPos: [-18, 11, 7], rimPos: [12, 6, -12],
     lamp: 0xffcf95, tube: 0xd8c090,
     items: [
       ['barrier', -6.2, -2.6, 6.6, 1.0, 0],
@@ -1145,12 +1146,13 @@ const MAPS = {
   },
   neon: {
     name: 'النيون الأحمر', tag: 'نيون', ceilH: 4.1,
-    sky: 0x0a040c, fog: 0x180a14, fogD: 0.015,
-    floor: 0x9a94a8, wall: 0x8f86a4, ceil: 0x120a18, beam: 0x2a1436,
+    sky: 0x06020a, fog: 0x160a1c, fogD: 0.018,
+    floor: 0x7a7288, floorTint: .82, wall: 0x8f86a4, ceil: 0x120a18, beam: 0x2a1436,
     stripA: 0xff2f6d, stripB: 0x7b5cff, paint: 0xff3d7a,
     crate: 0x8a6f9a, metal: 0x9a8fb0, barrelA: 0x6a3a5a, barrelB: 0x3a2a5a,
-    amb: [0xc8a8d8, 1.02], hemi: [0xff9ecb, 0x241030, 1.12],
-    rim: [0xb06bff, 1.25], dir: [0xffe0f0, 1.52],
+    amb: [0x9a80c0, 0.82], hemi: [0xff4a9a, 0x0e0818, 0.95],
+    rim: [0xa35bff, 1.80], dir: [0xc8d8ff, 0.98],
+    sunPos: [-10, 20, -14], rimPos: [12, 8, 14],
     lamp: 0xffb0d0, tube: 0xc090d0,
     items: [
       ['crate', -3.2, -3.2, 1.9], ['crate', -4.8, -4.6, 1.7], ['crate', -6.4, -6.0, 1.5],
@@ -1209,7 +1211,7 @@ function buildArena(TH){
   const fp = TEX.floor();
   const floorMat = track(new THREE.MeshStandardMaterial({ map: fp.map, normalMap: fp.normalMap,
     roughnessMap: fp.roughnessMap, normalScale: new THREE.Vector2(1.35, 1.35),
-    roughness: .70, metalness: .08, color: tint(TH.floor, .62), envMapIntensity: .75 }));
+    roughness: .70, metalness: .08, color: tint(TH.floor, TH.floorTint || .62), envMapIntensity: .75 }));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(H*2, H*2), floorMat);
   floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
   AG.add(floor); ARENA.meshes.push(floor);
@@ -1687,9 +1689,9 @@ function buildArena(TH){
   ARENA.hemi = new THREE.HemisphereLight(TH.hemi[0], TH.hemi[1], TH.hemi[2]);
   AG.add(ARENA.amb); AG.add(ARENA.hemi);
   const rim = new THREE.DirectionalLight(TH.rim[0], TH.rim[1]);
-  rim.position.set(10, 9, -14); AG.add(rim);
+  rim.position.set(...(TH.rimPos || [10, 9, -14])); AG.add(rim);
   const dir = new THREE.DirectionalLight(TH.dir[0], TH.dir[1]);
-  dir.position.set(-14, 22, 12);
+  dir.position.set(...(TH.sunPos || [-14, 22, 12]));
   dir.castShadow = QTIERS[quality].shadow;
   dir.shadow.mapSize.set(QTIERS[quality].shadowSize || 1024, QTIERS[quality].shadowSize || 1024);
   /* one shadow setup, tight to the arena: the same 2048 map covers 32 units instead of 40,
@@ -2186,16 +2188,25 @@ const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
 {
   const P = [];
   handPalm(P, [
-    { y: -.0760, x: -.0158, z: .0460, w: .0115, d: .0180 },
-    { y: -.0640, x: -.0168, z: .0480, w: .0128, d: .0225 },
-    { y: -.0500, x: -.0180, z: .0500, w: .0142, d: .0272 },
-    { y: -.0340, x: -.0190, z: .0520, w: .0158, d: .0312 },
-    { y: -.0180, x: -.0200, z: .0525, w: .0152, d: .0340 },
-    { y: -.0040, x: -.0197, z: .0520, w: .0150, d: .0330 }
+    { y: -.0760, x: -.0158, z: .0430, w: .0115, d: .0260 },
+    { y: -.0640, x: -.0168, z: .0450, w: .0128, d: .0305 },
+    { y: -.0500, x: -.0180, z: .0465, w: .0142, d: .0355 },
+    { y: -.0340, x: -.0190, z: .0480, w: .0158, d: .0395 },
+    { y: -.0180, x: -.0200, z: .0485, w: .0164, d: .0420 },
+    { y: -.0040, x: -.0197, z: .0480, w: .0158, d: .0405 }
   ], 14);
-  /* four fingers: different lengths, thicknesses and curl */
+  /* index finger: wraps the front strap, then runs forward along the frame and sits
+     inside the trigger guard, which is where the eye looks for the hold */
+  handTube(P, [
+    [-.0240, -.0110, .0500],
+    [-.0274, -.0126, .0360],
+    [-.0262, -.0148, .0210],
+    [-.0175, -.0154, .0050],
+    [-.0080, -.0142, -.0080],
+    [-.0010, -.0128, -.0180]
+  ], [.0056, .0058, .0055, .0050, .0044, .0034], 10, 1.15, .80, 16);
+  /* the other three fingers: different lengths, thicknesses and curl */
   const FINGERS = [
-    { y: -.0110, w: 1.00, curl: .0090, tip: .0090 },
     { y: -.0255, w: 1.06, curl: .0095, tip: .0098 },
     { y: -.0400, w: .98, curl: .0090, tip: .0086 },
     { y: -.0540, w: .86, curl: .0082, tip: .0072 }
@@ -2214,10 +2225,10 @@ const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
   /* thumb: out of the palm, along the near side of the frame, angled up */
   handTube(P, [
     [-.0178, -.0130, .0480],
-    [-.0200, -.0020, .0360],
-    [-.0182, .0070, .0220],
-    [-.0130, .0125, .0085]
-  ], [.0058, .0058, .0050, .0038], 8, 1.10, .85, 12);
+    [-.0205, -.0040, .0340],
+    [-.0195, .0015, .0180],
+    [-.0148, .0048, .0020]
+  ], [.0058, .0058, .0050, .0036], 8, 1.10, .85, 12);
   /* tendon ridges, buried in the back of the palm */
   for (let i = 0; i < 4; i++){
     const y = -.0095 - i * .0140;
@@ -2229,17 +2240,17 @@ const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
   rightHand.userData.handOnly = handOnly;
 }
 /* nail edge on the thumb */
-const nailEdge = bx(.0016, .0042, .0060, HH, -.0180, .0104, .0170, .40);
+const nailEdge = bx(.0016, .0040, .0055, HH, -.0168, .0046, .0055, .40);
 rightHand.add(nailEdge);
 /* wrist, cuff band, then one short thick forearm running down and to the right, off frame */
 rightHand.add(bx(.036, .018, .038, HD, -.0090, -.0930, .0290, GRIP_TILT));
 const cuffLip = bx(.038, .005, .040, HH, -.0090, -.0845, .0290, GRIP_TILT);
 rightHand.add(cuffLip);
-rightHand.add(seg([-.0070, -.1080, .0250], [.0520, -.3050, -.0620], .0135, MAT.sleeve));
+rightHand.add(seg([-.0090, -.1000, .0330], [.0480, -.2900, -.0400], .0110, MAT.sleeve));
 /* yaw the hand about the knuckle line so the fingers sweep across the near face of the
    grip instead of hiding behind the back of the hand from the camera's angle */
 {
-  const TH = 0.0, PX = -.0195, PZ = .052, OX = -.0062, OZ = .0118;
+  const TH = 0.0, PX = -.0195, PZ = .052, OX = -.0015, OZ = .0005;
   const c = Math.cos(TH), sn = Math.sin(TH);
   const dx = OX - PX, dz = OZ - PZ;
   rightHand.rotation.y = TH;
