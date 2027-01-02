@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021200">
+<html lang="ar" dir="rtl" data-build="202701021215">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1830,6 +1830,10 @@ const MAT = {
   skin:     new THREE.MeshStandardMaterial({ color: 0x9a6a4c, metalness: 0, roughness: .78 }),
   hair:     new THREE.MeshStandardMaterial({ color: 0x14100e, metalness: 0, roughness: .95 }),
   sleeve:   new THREE.MeshStandardMaterial({ color: 0x2a3138, metalness: .06, roughness: .92 }),
+  /* the first-person hands get their own tan leather so they read against the black pistol */
+  vmGlove:    new THREE.MeshStandardMaterial({ color: 0x6d5c42, metalness: .04, roughness: .90, envMapIntensity: .30, bumpMap: LEATHER_BUMP, bumpScale: .007, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
+  vmGloveHi:  new THREE.MeshStandardMaterial({ color: 0x836f4e, metalness: .05, roughness: .84, envMapIntensity: .34, bumpMap: LEATHER_BUMP, bumpScale: .006, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.9, .9) }),
+  vmGloveDark:new THREE.MeshStandardMaterial({ color: 0x352c1f, metalness: .04, roughness: .95, envMapIntensity: .22, bumpMap: LEATHER_BUMP, bumpScale: .005 }),
   boot:     new THREE.MeshStandardMaterial({ color: 0x191b1e, metalness: .2, roughness: .8 }),
   vest:     new THREE.MeshStandardMaterial({ color: 0x252b31, metalness: .15, roughness: .85 }),
   glass:    new THREE.MeshStandardMaterial({ color: 0x0a0d10, metalness: .9, roughness: .18 })
@@ -2075,39 +2079,68 @@ function applyWeaponVisual(){
 vmRig.add(vmGun);
 const vmSlide = vmGun.userData.slide;
 
-/* shooting hand: a dark glove with separate fingers, a cuff at the wrist and the forearm leaving frame */
+/* shooting hand. Reference frame is the pistol grip: the grip occupies x +-0.0135,
+   y -0.005..-0.077, z 0.022..0.069 and leans back 0.20 rad. The near face of that grip
+   (x = -0.0135) is what the first-person camera looks at, so the read has to come from a
+   FLAT back-of-hand slab on that face with four fingers wrapping forward over it. A rounded
+   palm blob hides the fingers and reads as an egg, so there is no palm blob here. */
 const rightHand = new THREE.Group();
-// palm: small block behind the grip, not a boulder
-rightHand.add(blob(.0148, .0300, .0240, MAT.glove, -.0205, -.030, .050, -.20));
-// four fingers, each two segments with a real gap between them
+const GRIP_TILT = -.20;
+/* back of the hand: a flat slab lying against the near face of the grip */
+rightHand.add(bx(.0125, .0490, .0340, MAT.vmGlove, -.0185, -.0350, .0480, GRIP_TILT));
+/* heel of the hand, tapering down to the wrist */
+rightHand.add(bx(.0115, .0180, .0260, MAT.vmGlove, -.0170, -.0620, .0400, GRIP_TILT));
+/* four fingers, stacked in y, each wrapping forward across the near face and curling round
+   the front strap. Kept clear of each other so they read as digits, not one slab. */
 for (let i = 0; i < 4; i++){
-  const y = -.0135 - i * .0136, z = .020 - i * .0018, r = .0056 - i * .0003;
-  rightHand.add(seg([-.0355, y, z + .030], [-.0378, y - .003, z], r, MAT.glove));
-  rightHand.add(blob(r * 1.05, r * 1.05, r * 1.05, MAT.gloveHi, -.0378, y - .003, z));   // knuckle
-  rightHand.add(seg([-.0378, y - .003, z], [-.0258, y - .007, z - .026], r * .92, MAT.glove));
+  const y0 = -.0120 - i * .0152;
+  const z0 = .0560 + i * .0036;
+  const r = .0064 - i * .0005;
+  const A = [-.0225, y0, z0];
+  const B = [-.0195, y0 - .0020, z0 - .0150];
+  const C = [-.0160, y0 - .0038, z0 - .0285];
+  const D = [-.0070, y0 - .0050, z0 - .0325];
+  /* knuckle: a short capsule capping the finger instead of a sphere, so it reads as a joint */
+  rightHand.add(seg([A[0] + .0018, A[1] + .0010, A[2] + .0030], [A[0] - .0012, A[1] - .0010, A[2] - .0035], r * 1.06, MAT.vmGloveHi));
+  rightHand.add(seg(A, B, r, MAT.vmGlove));
+  rightHand.add(seg(B, C, r * .96, MAT.vmGlove));
+  rightHand.add(seg(C, D, r * .88, MAT.vmGlove));
+  rightHand.add(seg([D[0] + .0012, D[1], D[2] + .0030], [D[0] - .0010, D[1] - .0010, D[2] - .0030], r * .92, MAT.vmGloveHi));
+  /* crease between this finger and the next, on the back of the hand */
+  rightHand.add(seg([-.0230, y0 - .0078, z0 - .0020], [-.0198, y0 - .0096, z0 - .0180], .0014, MAT.vmGloveDark));
 }
-// thumb along the frame toward the muzzle
-rightHand.add(seg([-.0288, -.006, .042], [-.0322, .000, -.008], .0066, MAT.gloveHi));
-rightHand.add(seg([-.0322, .000, -.008], [-.0300, .003, -.034], .0056, MAT.glove));
-// wrist, then a cuff band, then the sleeve
-rightHand.add(seg([-.0200, -.048, .050], [-.0270, -.118, .096], .0185, MAT.glove));
-rightHand.add(bx(.040, .018, .044, MAT.gloveDark, -.0285, -.124, .100, -.20));   // cuff
-rightHand.add(bx(.042, .005, .046, MAT.gloveHi, -.0285, -.114, .100, -.20));     // cuff edge
-rightHand.add(seg([-.0300, -.140, .108], [-.0470, -.235, .190], .0245, MAT.sleeve));
-// knuckle ridges across the back of the hand
-for (let i = 0; i < 3; i++){
-  const y = -.0200 - i * .0110;
-  rightHand.add(seg([-.0330, y, .056], [-.0330, y - .001, .036], .0034, MAT.gloveHi));
-}
+/* thumb: laid along the near side of the frame, above the trigger, pressing the frame */
+rightHand.add(seg([-.0225, -.0060, .0500], [-.0180, .0030, .0270], .0068, MAT.vmGloveHi));
+rightHand.add(seg([-.0180, .0030, .0270], [-.0130, .0075, .0060], .0056, MAT.vmGlove));
+rightHand.add(blob(.0058, .0058, .0062, MAT.vmGloveHi, -.0130, .0075, .0060));
+/* wrist, cuff band, then one short thick forearm running down and to the right, off the
+   bottom-right of the frame. Long thin cylinders read as sticks, so it stays short. */
+rightHand.add(seg([-.0150, -.0600, .0400], [-.0090, -.1000, .0180], .0150, MAT.vmGlove));
+rightHand.add(bx(.044, .020, .044, MAT.vmGloveDark, -.0080, -.1080, .0150, GRIP_TILT));
+rightHand.add(bx(.046, .006, .046, MAT.vmGloveHi, -.0080, -.0985, .0150, GRIP_TILT));
+rightHand.add(seg([-.0060, -.1180, .0130], [.0350, -.2480, -.0480], .0205, MAT.sleeve));
 rightHand.position.set(.002, .004, .012);
 rightHand.scale.setScalar(1.10);
 vmRig.add(rightHand);
 
-
-/* support hand stays behind the pistol, only the cuff shows */
+/* support hand: the far side of the grip. Nothing of it should read as a second blob, so
+   only the finger tips crossing the front strap and the thumb on the far side of the frame
+   are modelled, and there is no long sleeve. */
 const leftHand = new THREE.Group();
-leftHand.add(seg([-.0460, -.150, .086], [-.0700, -.226, .160], .0215, MAT.sleeve));
-leftHand.position.set(0, -.050, .008);
+for (let i = 0; i < 4; i++){
+  const y0 = -.0130 - i * .0148;
+  const z0 = .0530 + i * .0036;
+  const r = .0060 - i * .0005;
+  leftHand.add(seg([.0225, y0, z0], [.0165, y0 - .0024, z0 - .0175], r, MAT.vmGlove));
+  leftHand.add(seg([.0165, y0 - .0024, z0 - .0175], [.0105, y0 - .0044, z0 - .0300], r * .95, MAT.vmGlove));
+  leftHand.add(seg([.0105 + .0012, y0 - .0044, z0 - .0300 + .0030], [.0105 - .0010, y0 - .0054, z0 - .0300 - .0030], r * .92, MAT.vmGloveHi));
+}
+leftHand.add(seg([.0205, -.0035, .0500], [.0150, .0035, .0270], .0062, MAT.vmGloveHi));
+leftHand.add(seg([.0150, .0035, .0270], [.0100, .0075, .0060], .0052, MAT.vmGlove));
+leftHand.add(seg([.0170, -.0580, .0380], [.0210, -.0900, .0180], .0135, MAT.vmGlove));
+leftHand.add(bx(.040, .018, .040, MAT.vmGloveDark, .0215, -.0970, .0150, GRIP_TILT));
+leftHand.position.set(0, 0, 0);
+leftHand.scale.setScalar(1.06);
 vmRig.add(leftHand);
 
 /* muzzle flash sprite */
