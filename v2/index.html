@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021125">
+<html lang="ar" dir="rtl" data-build="202701021135">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -727,7 +727,7 @@ let ENV_TEX = null;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.34;
 renderer.shadowMap.enabled = !IS_MOBILE;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 
 /* ---------- generated environment map (gives metals real reflections) ---------- */
@@ -1632,12 +1632,15 @@ function buildArena(TH){
   dir.position.set(-14, 22, 12);
   dir.castShadow = QTIERS[quality].shadow;
   dir.shadow.mapSize.set(QTIERS[quality].shadowSize || 1024, QTIERS[quality].shadowSize || 1024);
-  dir.shadow.bias = -0.0006; dir.shadow.normalBias = 0.022;
-  dir.shadow.bias = -0.0009;
-  dir.shadow.normalBias = 0.03;
-  dir.shadow.camera.left = -20; dir.shadow.camera.right = 20;
-  dir.shadow.camera.top = 20; dir.shadow.camera.bottom = -20;
-  dir.shadow.camera.far = 70; dir.shadow.bias = -0.0016;
+  /* one shadow setup, tight to the arena: the same 2048 map covers 32 units instead of 40,
+     so the edges stay crisp and the soft filter removes the stair-stepping */
+  dir.shadow.bias = -0.0006;
+  dir.shadow.normalBias = 0.018;
+  dir.shadow.radius = 2.2;
+  dir.shadow.camera.left = -16; dir.shadow.camera.right = 16;
+  dir.shadow.camera.top = 16; dir.shadow.camera.bottom = -16;
+  dir.shadow.camera.near = 1; dir.shadow.camera.far = 60;
+  dir.shadow.camera.updateProjectionMatrix();
   AG.add(dir);
   ARENA.dir = dir;
 
@@ -1728,15 +1731,35 @@ const CLOTH_N = (() => {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4);
   return t;
 })();
+/* worn metal: the scratch grain reused as a roughness map, so polished faces streak and
+   scuffed patches go matte instead of the whole slide sharing one flat shine */
+const METAL_ROUGH = (() => {
+  const src = METAL_BUMP.image, size = src.width;
+  const c = cvs(size, size), x = c.getContext('2d');
+  x.drawImage(src, 0, 0);
+  const img = x.getImageData(0, 0, size, size), d = img.data;
+  for (let i = 0; i < d.length; i += 4){
+    const v = d[i] / 255;
+    const r = Math.round(255 * clamp(.18 + (v - .47) * 2.6 + Math.random() * .06, .05, .85));
+    d[i] = d[i+1] = d[i+2] = r;
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2);
+  return t;
+})();
 const LEATHER_N = (() => { const t = new THREE.CanvasTexture(normalFrom(LEATHER_BUMP.image, 1.6)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t; })();
 const METAL_N   = (() => { const t = new THREE.CanvasTexture(normalFrom(METAL_BUMP.image, 1.3)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t; })();
 LEATHER_BUMP.repeat.set(3, 3);
 METAL_BUMP.repeat.set(2, 2);
 
 const MAT = {
-  gunMetal: new THREE.MeshStandardMaterial({ color: 0x69737f, metalness: .84, roughness: .24, envMapIntensity: 1.7, bumpMap: METAL_BUMP, bumpScale: .0022, normalMap: METAL_N, normalScale: new THREE.Vector2(.55, .55) }),
+  gunMetal: new THREE.MeshPhysicalMaterial({ color: 0x7d8893, metalness: .88, roughness: .28,
+    roughnessMap: METAL_ROUGH, envMapIntensity: 2.1, clearcoat: .8, clearcoatRoughness: .18,
+    bumpMap: METAL_BUMP, bumpScale: .0022, normalMap: METAL_N, normalScale: new THREE.Vector2(.55, .55) }),
   gunDark:  new THREE.MeshStandardMaterial({ color: 0x1a1e23, metalness: .62, roughness: .34, envMapIntensity: 1.1 }),
-  gunSer:   new THREE.MeshStandardMaterial({ color: 0x59636e, metalness: .8, roughness: .3 }),
+  gunSer:   new THREE.MeshPhysicalMaterial({ color: 0x5b656f, metalness: .82, roughness: .30,
+    roughnessMap: METAL_ROUGH, clearcoat: .5, clearcoatRoughness: .26, envMapIntensity: 1.6 }),
   gripDark: new THREE.MeshStandardMaterial({ color: 0x2a2119, metalness: .12, roughness: .78, bumpMap: LEATHER_BUMP, bumpScale: .0028 }),
   gunPoly:  new THREE.MeshStandardMaterial({ color: 0x2b3036, metalness: .35, roughness: .55, envMapIntensity: .8, bumpMap: LEATHER_BUMP, bumpScale: .003, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.7, .7) }),
   glove:    new THREE.MeshStandardMaterial({ color: 0x1c2024, metalness: .04, roughness: .93, envMapIntensity: .28, bumpMap: LEATHER_BUMP, bumpScale: .006, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
