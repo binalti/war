@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021305">
+<html lang="ar" dir="rtl" data-build="202701021335">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -2160,6 +2160,18 @@ function applyWeaponVisual(){
   vmGun.userData.slide = heavy ? gunHeavy.userData.slide : gunNormal.userData.slide;
 }
 vmRig.add(vmGun);
+/* ---- build variants, selected from the URL ---- */
+const DBG_GRIP = /dbg/.test(location.search);
+const NO_HAND = /nohand/.test(location.search) || /nohand/.test(location.pathname);
+if (DBG_GRIP){
+  const mg = new THREE.MeshBasicMaterial({ color: 0xff00ff });   // grip = magenta
+  const cy = new THREE.MeshBasicMaterial({ color: 0x00ffff });   // trigger guard = cyan
+  for (const root of [gunNormal, gunHeavy]) root.traverse(o => {
+    if (!o.isMesh) return;
+    if (o.material === MAT.gripDark) o.material = mg;
+    else if (o.material === MAT.gunPoly && o.position.y < -.005 && o.position.z < .015) o.material = cy;
+  });
+}
 const vmSlide = vmGun.userData.slide;
 
 /* Shooting hand, one continuous mesh. Reference frame is the pistol grip: it occupies
@@ -2174,16 +2186,25 @@ const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
 {
   const P = [];
   handPalm(P, [
-    { y: -.0760, x: -.0158, z: .0460, w: .0115, d: .0180 },
-    { y: -.0640, x: -.0168, z: .0480, w: .0128, d: .0225 },
-    { y: -.0500, x: -.0180, z: .0500, w: .0142, d: .0272 },
-    { y: -.0340, x: -.0190, z: .0520, w: .0158, d: .0312 },
-    { y: -.0180, x: -.0200, z: .0525, w: .0152, d: .0340 },
-    { y: -.0040, x: -.0197, z: .0520, w: .0150, d: .0330 }
+    { y: -.0760, x: -.0158, z: .0430, w: .0115, d: .0260 },
+    { y: -.0640, x: -.0168, z: .0450, w: .0128, d: .0305 },
+    { y: -.0500, x: -.0180, z: .0465, w: .0142, d: .0355 },
+    { y: -.0340, x: -.0190, z: .0480, w: .0158, d: .0395 },
+    { y: -.0180, x: -.0200, z: .0485, w: .0164, d: .0420 },
+    { y: -.0040, x: -.0197, z: .0480, w: .0158, d: .0405 }
   ], 14);
-  /* four fingers: different lengths, thicknesses and curl */
+  /* index finger: wraps the front strap, then runs forward along the frame and sits
+     inside the trigger guard, which is where the eye looks for the hold */
+  handTube(P, [
+    [-.0240, -.0110, .0500],
+    [-.0274, -.0126, .0360],
+    [-.0262, -.0148, .0210],
+    [-.0175, -.0154, .0050],
+    [-.0080, -.0142, -.0080],
+    [-.0010, -.0128, -.0180]
+  ], [.0056, .0058, .0055, .0050, .0044, .0034], 10, 1.15, .80, 16);
+  /* the other three fingers: different lengths, thicknesses and curl */
   const FINGERS = [
-    { y: -.0110, w: 1.00, curl: .0090, tip: .0090 },
     { y: -.0255, w: 1.06, curl: .0095, tip: .0098 },
     { y: -.0400, w: .98, curl: .0090, tip: .0086 },
     { y: -.0540, w: .86, curl: .0082, tip: .0072 }
@@ -2202,28 +2223,32 @@ const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
   /* thumb: out of the palm, along the near side of the frame, angled up */
   handTube(P, [
     [-.0178, -.0130, .0480],
-    [-.0200, -.0020, .0360],
-    [-.0182, .0070, .0220],
-    [-.0130, .0125, .0085]
-  ], [.0058, .0058, .0050, .0038], 8, 1.10, .85, 12);
+    [-.0205, -.0040, .0340],
+    [-.0195, .0015, .0180],
+    [-.0148, .0048, .0020]
+  ], [.0058, .0058, .0050, .0036], 8, 1.10, .85, 12);
   /* tendon ridges, buried in the back of the palm */
   for (let i = 0; i < 4; i++){
     const y = -.0095 - i * .0140;
     handTube(P, [[-.0285, y, .0500], [-.0292, y - .0020, .0400], [-.0285, y - .0040, .0300]],
       [.0020, .0018, .0014], 6, 1.0, 1.0, 8);
   }
-  rightHand.add(handMesh(P, HN));
+  const handOnly = handMesh(P, HN);
+  rightHand.add(handOnly);
+  rightHand.userData.handOnly = handOnly;
 }
 /* nail edge on the thumb */
-rightHand.add(bx(.0016, .0042, .0060, HH, -.0180, .0104, .0170, .40));
+const nailEdge = bx(.0016, .0040, .0055, HH, -.0168, .0046, .0055, .40);
+rightHand.add(nailEdge);
 /* wrist, cuff band, then one short thick forearm running down and to the right, off frame */
 rightHand.add(bx(.036, .018, .038, HD, -.0090, -.0930, .0290, GRIP_TILT));
-rightHand.add(bx(.038, .005, .040, HH, -.0090, -.0845, .0290, GRIP_TILT));
-rightHand.add(seg([-.0070, -.1080, .0250], [.0520, -.3050, -.0620], .0135, MAT.sleeve));
+const cuffLip = bx(.038, .005, .040, HH, -.0090, -.0845, .0290, GRIP_TILT);
+rightHand.add(cuffLip);
+rightHand.add(seg([-.0090, -.1000, .0330], [.0480, -.2900, -.0400], .0110, MAT.sleeve));
 /* yaw the hand about the knuckle line so the fingers sweep across the near face of the
    grip instead of hiding behind the back of the hand from the camera's angle */
 {
-  const TH = 0.0, PX = -.0195, PZ = .052, OX = -.0062, OZ = .0118;
+  const TH = 0.0, PX = -.0195, PZ = .052, OX = -.0015, OZ = .0005;
   const c = Math.cos(TH), sn = Math.sin(TH);
   const dx = OX - PX, dz = OZ - PZ;
   rightHand.rotation.y = TH;
@@ -2261,6 +2286,10 @@ leftHand.add(seg([.0200, -.0900, .0400], [.0230, -.1500, .0000], .0190, MAT.slee
 leftHand.position.set(0, 0, 0);
 leftHand.scale.setScalar(1.06);
 vmRig.add(leftHand);
+if (NO_HAND){
+  if (rightHand.userData.handOnly) rightHand.userData.handOnly.visible = false;
+  nailEdge.visible = false; cuffLip.visible = false;
+}
 
 /* muzzle flash sprite */
 function flashTexture(){
