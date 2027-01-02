@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020350">
+<html lang="ar" dir="rtl" data-build="202701020360">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1423,15 +1423,38 @@ function bx(w,h,d,mat,x,y,z,rx,ry,rz){
    pistol (shared by the view model and the opponent)
    barrel points to -Z, origin at the frame
    ============================================================ */
+/* a bar with rounded edges: catches the light along its bevels, which a plain box never does */
+function barGeo(w, h, d, r, bevel){
+  const sh = new THREE.Shape();
+  const x = -w/2, y = -h/2;
+  sh.moveTo(x + r, y);
+  sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r);
+  sh.lineTo(x + w, y + h - r); sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  sh.lineTo(x + r, y + h); sh.quadraticCurveTo(x, y + h, x, y + h - r);
+  sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelSize: bevel,
+    bevelThickness: bevel, bevelSegments: 2, curveSegments: 3, steps: 1 });
+  g.translate(0, 0, -d/2);
+  g.computeVertexNormals();
+  return g;
+}
+function bar(w, h, d, r, bevel, mat, x, y, z, rx, ry, rz){
+  const m = new THREE.Mesh(barGeo(w, h, d, r, bevel), mat);
+  m.position.set(x, y, z);
+  if (rx) m.rotation.x = rx;
+  if (ry) m.rotation.y = ry;
+  if (rz) m.rotation.z = rz;
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
 function makePistol(){
   const g = new THREE.Group();
   const SL = .176, SW = .028, SH = .031;   // slide length / width / height
   const CY = .046;                          // barrel axis height
 
   /* ---- slide ---- */
-  const slide = new THREE.Mesh(new THREE.BoxGeometry(SW, SH, SL), MAT.gunMetal);
-  slide.position.set(0, CY, -.048);
-  slide.castShadow = true;
+  const slide = bar(SW, SH, SL, .0045, .0014, MAT.gunMetal, 0, CY, -.048);
   g.add(slide);
   // top bevel
   g.add(bx(SW * .58, .005, SL * .99, MAT.gunDark, 0, CY + SH/2 + .001, -.048));
@@ -1456,7 +1479,7 @@ function makePistol(){
   g.add(bx(.0035, .0035, .002, MAT.gunMetal, .006, CY + SH/2 + .009, .027));
 
   /* ---- frame ---- */
-  g.add(bx(.024, .019, .152, MAT.gunPoly, 0, .020, -.040));    // frame rails
+  g.add(bar(.024, .019, .152, .004, .0012, MAT.gunPoly, 0, .020, -.040));    // frame rails
   g.add(bx(.026, .015, .092, MAT.gunPoly, 0, .013, -.086));    // dust cover
   for (let i = 0; i < 3; i++)                                   // accessory rail slots
     g.add(bx(.0275, .004, .006, MAT.gunDark, 0, .008, -.072 - i * .017));
@@ -1470,7 +1493,7 @@ function makePistol(){
   g.add(bx(.004, .010, .010, MAT.gunMetal, SW/2 + .001, .026, .012));
 
   /* ---- grip ---- */
-  g.add(bx(.027, .082, .049, MAT.gunPoly, 0, -.036, .043, -.20));
+  g.add(bar(.027, .082, .049, .007, .0016, MAT.gunPoly, 0, -.036, .043, -.20));
   g.add(bx(.0295, .058, .036, MAT.gunDark, 0, -.035, .043, -.20));   // grip panels
   g.add(bx(.024, .074, .010, MAT.gunDark, 0, -.038, .064, -.20));    // backstrap
   g.add(bx(.031, .011, .056, MAT.gunDark, 0, -.081, .061, -.20));    // magwell flare
