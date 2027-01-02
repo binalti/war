@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021745">
+<html lang="ar" dir="rtl" data-build="202701021755">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -2729,64 +2729,56 @@ if (DBG_GRIP){
 }
 const vmSlide = vmGun.userData.slide;
 
-/* Shooting hand, one continuous mesh. Reference frame is the pistol grip: it occupies
-   x +-0.0135, y -0.005..-0.077, z 0.022..0.069, leaning back 0.20 rad, and the camera
-   looks at its near face (x = -0.0135). The palm is lofted from stacked sections that
-   widen at the knuckles and taper into the wrist; every finger is a smooth tapered tube
-   that begins inside the palm and curls round the front strap. All of it is merged into
-   a single BufferGeometry, so there are no seams or floating pieces to catch the light. */
+/* Both hands are modelled for the view the camera actually has: behind the weapon and a
+   little to its left. What reads from there is the back of the shooting hand, the thumb
+   along the left flank, the support hand's fingers coming round the front, and the two
+   forearms leaving the frame at the bottom corners. Each hand is one merged mesh, so
+   there are no seams or floating pieces to catch the light. */
 const rightHand = new THREE.Group();
 const GRIP_TILT = -.20;
 const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
+const gripRake = y => .072 - .20 * (y + .006);      /* backstrap z at height y */
 {
   const P = [];
   handPalm(P, [
-    { y: -.0760, x: -.0158, z: .0430, w: .0115, d: .0260 },
-    { y: -.0640, x: -.0168, z: .0450, w: .0128, d: .0305 },
-    { y: -.0500, x: -.0180, z: .0465, w: .0142, d: .0355 },
-    { y: -.0340, x: -.0190, z: .0480, w: .0158, d: .0395 },
-    { y: -.0180, x: -.0200, z: .0485, w: .0164, d: .0420 },
-    { y: -.0040, x: -.0197, z: .0480, w: .0158, d: .0405 }
-  ], 14);
-  /* fingers: four separate meshes with a gap between them, so each one reads as its own
-     finger instead of melting into the palm, plus a knuckle cap at every base */
-  const FINGERS = [
-    { y: -.0110, w: 1.00, tip: -.0010, ty: -.0128, tz: -.0180, i: true },
-    { y: -.0255, w: 1.06, tip: .0098,  ty: -.0335, tz: .0168 },
-    { y: -.0400, w: .98,  tip: .0086,  ty: -.0480, tz: .0168 },
-    { y: -.0540, w: .86,  tip: .0072,  ty: -.0620, tz: .0168 }
-  ];
-  for (const F of FINGERS){
-    const y0 = F.y, w = F.w, Pf = [];
-    const ctrl = F.i ? [
-      [-.0240, y0, .0500],
-      [-.0276, y0 - .0016, .0360],
-      [-.0266, y0 - .0038, .0210],
-      [-.0175, y0 - .0044, .0050],
-      [-.0080, y0 - .0032, -.0080],
-      [ F.tip,  F.ty, F.tz]
-    ] : [
-      [-.0240, y0, .0500],
-      [-.0272, y0 - .0012, .0375],
-      [-.0258, y0 - .0032, .0255],
-      [-.0170, y0 - .0052, .0182],
-      [-.0030, y0 - .0068, .0158],
-      [ F.tip,  F.ty, F.tz]
-    ];
-    handTube(Pf, ctrl, [.0074*w, .0077*w, .0074*w, .0069*w, .0062*w, .0046*w], 10, 1.10, .82, 18);
-    rightHand.add(handMesh(Pf, HN));
-  }
-  /* thumb: out of the palm, along the near side of the frame, angled up */
-  handTube(P, [
-    [-.0135, -.0125, .0510],
-    [-.0198, -.0042, .0350],
-    [-.0192, .0015, .0180],
-    [-.0148, .0048, .0020]
-  ], [.0082, .0076, .0060, .0040], 10, 1.10, .85, 14);
-  /* tendon ridges, buried in the back of the palm */
+    { y: -.0880, x: -.0040, z: gripRake(-.0880) + .004, w: .0300, d: .0260 },
+    { y: -.0760, x: -.0040, z: gripRake(-.0760) + .002, w: .0350, d: .0280 },
+    { y: -.0600, x: -.0035, z: gripRake(-.0600),        w: .0390, d: .0290 },
+    { y: -.0440, x: -.0030, z: gripRake(-.0440),        w: .0410, d: .0295 },
+    { y: -.0280, x: -.0025, z: gripRake(-.0280),        w: .0415, d: .0290 },
+    { y: -.0150, x: -.0020, z: gripRake(-.0150) - .001, w: .0395, d: .0270 }
+  ], 16);
+  /* knuckle row along the top edge of the palm */
   for (let i = 0; i < 4; i++){
-    const y = -.0095 - i * .0140;
-    handTube(P, [[-.0285, y, .0500], [-.0292, y - .0020, .0400], [-.0285, y - .0040, .0300]],
+    const x0 = -.0135 + i * .0090, y0 = -.0165, z0 = gripRake(y0) + .002;
+    handTube(P, [[x0, y0 + .0020, z0 + .0080], [x0, y0, z0 - .0040], [x0, y0 - .0010, z0 - .0130]],
+      [.0052, .0068, .0060], 8, 1.0, 1.0, 10);
+  }
+  /* four fingers: out of the knuckles, round the front strap, tips stopping at the far side */
+  for (let i = 0; i < 4; i++){
+    const y0 = -.0180 - i * .0135, x0 = -.0130 + i * .0086, z0 = gripRake(y0) + .004;
+    const w = [1.00, 1.02, .95, .82][i];
+    const F = [];
+    handTube(F, [
+      [ x0, y0, z0 ],
+      [ x0 + .0075, y0 - .0010, z0 - .0140 ],
+      [ x0 + .0040, y0 - .0040, z0 - .0380 ],
+      [ -.0060, y0 - .0070, z0 - .0520 ],
+      [ -.0155, y0 - .0090, z0 - .0450 ]
+    ], [.0072*w, .0076*w, .0072*w, .0062*w, .0046*w], 10, 1.08, .86, 18);
+    rightHand.add(handMesh(F, HN));
+  }
+  /* thumb: out of the left of the palm and forward along the flank, over the frame */
+  handTube(P, [
+    [ -.0160, -.0240, gripRake(-.0240) + .0020 ],
+    [ -.0262, -.0130, .0480 ],
+    [ -.0258, -.0020, .0250 ],
+    [ -.0196, .0045, .0050 ]
+  ], [.0098, .0092, .0074, .0050], 10, 1.10, .88, 16);
+  /* tendon ridges across the back of the hand, shallow */
+  for (let i = 0; i < 4; i++){
+    const y = -.0270 - i * .0125;
+    handTube(P, [[-.0090, y, gripRake(y) + .0140], [-.0010, y - .0035, gripRake(y) + .0152], [.0070, y - .0070, gripRake(y) + .0142]],
       [.0020, .0018, .0014], 6, 1.0, 1.0, 8);
   }
   const handOnly = handMesh(P, HN);
@@ -2794,77 +2786,63 @@ const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
   rightHand.userData.handOnly = handOnly;
 }
 /* nail edge on the thumb */
-const nailEdge = bx(.0016, .0040, .0055, HH, -.0168, .0046, .0055, .40);
+const nailEdge = bx(.0016, .0040, .0055, HH, -.0200, .0038, .0052, .40);
 rightHand.add(nailEdge);
-/* wrist, cuff band, then one short thick forearm running down and to the right, off frame */
-/* wrist, cuff band, then a short length of sleeve entering from the bottom corner.
-   Narrower than the hand and shorter than the frame: a forearm stub, not a tube. */
-rightHand.add(bx(.040, .020, .042, HD, -.0090, -.0915, .0290, GRIP_TILT));
-const cuffLip = bx(.043, .008, .045, HH, -.0090, -.0828, .0290, GRIP_TILT);
+/* wrist into a cuff, then one sleeve leaving the frame at the bottom right */
+rightHand.add(taperSeg([-.0040, -.0880, .0930], [-.0010, -.1140, .1000], .0175, .0198, HN, 12));
+const cuffLip = taperSeg([-.0010, -.1140, .1000], [ .0020, -.1235, .1030], .0212, .0212, HH, 12);
 rightHand.add(cuffLip);
-rightHand.add(bx(.038, .008, .040, MAT.vmCuff, -.0090, -.0968, .0290, GRIP_TILT));
-rightHand.add(taperSeg([-.0090, -.0995, .0300], [.0340, -.1400, -.0010], .0205, .0250, MAT.vmSleeveDark));
-rightHand.add(taperSeg([.0340, -.1400, -.0010], [.1250, -.2550, -.0560], .0262, .0300, MAT.vmSleeveDark, 12));
-/* two soft folds in the cloth, a slightly proud ring each */
-rightHand.add(taperSeg([.0170, -.1330, .0090], [.0205, -.1395, .0060], .0207, .0207, MAT.vmCuff, 10));
-rightHand.add(taperSeg([.0500, -.1630, -.0130], [.0538, -.1690, -.0162], .0218, .0218, MAT.vmCuff, 10));
-/* yaw the hand about the knuckle line so the fingers sweep across the near face of the
-   grip instead of hiding behind the back of the hand from the camera's angle */
-{
-  const TH = 0.0, PX = -.0195, PZ = .052, OX = -.0015, OZ = .0005;
-  const c = Math.cos(TH), sn = Math.sin(TH);
-  const dx = OX - PX, dz = OZ - PZ;
-  rightHand.rotation.y = TH;
-  rightHand.position.set(PX + dx * c + dz * sn + .0045, .0095, PZ - dx * sn + dz * c + .0015);
-}
-rightHand.scale.setScalar(1.12);
+rightHand.add(taperSeg([ .0020, -.1235, .1030], [ .0080, -.1370, .1075], .0216, .0230, MAT.vmCuff, 12));
+rightHand.add(taperSeg([ .0080, -.1370, .1075], [ .0450, -.2350, .2400], .0240, .0330, MAT.vmSleeveDark, 14));
+/* two soft folds in the cloth */
+rightHand.add(taperSeg([ .0200, -.1700, .1560], [ .0230, -.1740, .1590], .0272, .0272, MAT.vmCuff, 10));
+rightHand.add(taperSeg([ .0330, -.2050, .2020], [ .0360, -.2090, .2050], .0300, .0300, MAT.vmCuff, 10));
+rightHand.scale.setScalar(.94);
+rightHand.rotation.y = -.15;                /* wrist turned out a little, as a held pistol sits */
+rightHand.position.set(.0021, -.0022, -.0047);
 vmRig.add(rightHand);
 
-/* Support hand: only its far side is ever seen, so it is one lofted mass with a thumb,
-   no finger column. Two hands flanking the grip read as the gun floating between them. */
-/* Support hand: it sits forward on the handguard, not under the grip. The palm is on the
-   far side of the guard, so what the player sees is four fingers wrapping over the top
-   toward the camera plus the thumb running along the far flank. */
+/* Support hand: palm under and behind the shooting hand, fingers coming round the front
+   of the grip, thumb along the flank below the other thumb. */
 const leftHand = new THREE.Group();
 {
-  const HG = { y: .042, z: -.248 };          /* handguard centre in gun space */
-  /* palm: a rounded block on the far side of the guard, angled with the wrist */
-  leftHand.add(bar(.026, .034, .072, .008, .002, HN, .0315, HG.y - .008, HG.z + .004, 0, 0, -.10));
-  /* four fingers, separate meshes, wrapping from the far flank up and over the top */
+  const L = [];
+  handPalm(L, [
+    { y: -.0900, x: -.0190, z: gripRake(-.0900) + .0170, w: .0290, d: .0250 },
+    { y: -.0760, x: -.0200, z: gripRake(-.0760) + .0160, w: .0320, d: .0270 },
+    { y: -.0600, x: -.0205, z: gripRake(-.0600) + .0150, w: .0330, d: .0280 },
+    { y: -.0450, x: -.0200, z: gripRake(-.0450) + .0140, w: .0320, d: .0270 },
+    { y: -.0330, x: -.0190, z: gripRake(-.0330) + .0130, w: .0290, d: .0250 }
+  ], 14);
   for (let i = 0; i < 4; i++){
-    const z0 = HG.z + .030 - i * .0215, w = [1.00, 1.05, .97, .86][i];
-    const Fg = [];
-    handTube(Fg, [
-      [ .0330, HG.y - .006, z0],
-      [ .0366, HG.y + .014, z0 - .0010],
-      [ .0316, HG.y + .032, z0 - .0015],
-      [ .0130, HG.y + .039, z0 - .0018],
-      [-.0090, HG.y + .032, z0 - .0020],
-      [-.0250, HG.y + .010, z0 - .0022]
-    ], [.0098*w, .0102*w, .0098*w, .0092*w, .0084*w, .0066*w], 10, 1.10, .84, 18);
-    leftHand.add(handMesh(Fg, HN));
+    const y0 = -.0360 - i * .0135, w = [1.00, 1.02, .95, .84][i];
+    const F = [];
+    handTube(F, [
+      [ -.0150, y0, gripRake(y0) + .0180 ],
+      [ -.0290, y0 - .0010, gripRake(y0) - .0060 ],
+      [ -.0240, y0 - .0035, .0060 ],
+      [ -.0060, y0 - .0060, -.0010 ],
+      [ .0090, y0 - .0080, .0020 ]
+    ], [.0070*w, .0074*w, .0070*w, .0060*w, .0044*w], 10, 1.08, .86, 16);
+    leftHand.add(handMesh(F, HN));
   }
-  /* thumb along the far flank, pointing forward */
-  const T = [];
-  handTube(T, [
-    [.0300, HG.y - .008, HG.z + .040],
-    [.0334, HG.y - .014, HG.z + .010],
-    [.0322, HG.y - .008, HG.z - .014],
-    [.0286, HG.y + .002, HG.z - .032]
-  ], [.0080, .0074, .0058, .0038], 10, 1.10, .85, 14);
-  leftHand.add(handMesh(T, HN));
-  /* wrist and cuff at the back of the hand, then the sleeve running back and down */
-  leftHand.add(bar(.030, .026, .030, .007, .0016, HD, .0300, HG.y - .016, HG.z + .062, .18, 0, 0));
-  leftHand.add(bar(.033, .009, .033, .004, .0012, HH, .0300, HG.y - .010, HG.z + .070, .18, 0, 0));
-  leftHand.add(bar(.031, .009, .031, .004, .0012, MAT.vmCuff, .0300, HG.y - .022, HG.z + .058, .18, 0, 0));
-  leftHand.add(taperSeg([.0300, HG.y - .030, HG.z + .074], [.0350, -.0400, .0080], .0132, .0152, MAT.vmSleeveDark));
+  /* thumb along the flank, low */
+  handTube(L, [
+    [ -.0210, -.0620, gripRake(-.0620) + .0140 ],
+    [ -.0300, -.0540, .0300 ],
+    [ -.0292, -.0470, .0080 ]
+  ], [.0088, .0078, .0056], 10, 1.08, .88, 14);
+  leftHand.add(handMesh(L, HN));
+  /* wrist and sleeve down and to the left, off the bottom corner */
+  leftHand.add(taperSeg([-.0190, -.0900, gripRake(-.0900) + .0180], [-.0250, -.1140, .1070], .0165, .0188, HN, 12));
+  leftHand.add(taperSeg([-.0250, -.1140, .1070], [-.0280, -.1235, .1100], .0202, .0202, HH, 12));
+  leftHand.add(taperSeg([-.0280, -.1235, .1100], [-.0340, -.1370, .1145], .0208, .0222, MAT.vmCuff, 12));
+  leftHand.add(taperSeg([-.0340, -.1370, .1145], [-.0900, -.2300, .2400], .0232, .0320, MAT.vmSleeveDark, 14));
 }
-leftHand.position.set(0, 0, 0);
-leftHand.scale.setScalar(1.0);
+leftHand.scale.setScalar(.94);
 vmRig.add(leftHand);
 if (NO_HAND){
-  if (rightHand.userData.handOnly) rightHand.userData.handOnly.visible = false;
-  nailEdge.visible = false; cuffLip.visible = false;
+  rightHand.visible = false; leftHand.visible = false;
 }
 
 /* muzzle flash sprite */
@@ -2886,7 +2864,7 @@ function flashTexture(){
 }
 const flashTex = flashTexture();
 const vmFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
-vmFlash.scale.set(.42,.42,1); vmFlash.position.set(0, .030, -.21); vmFlash.visible = false;
+vmFlash.scale.set(.15,.15,1); vmFlash.position.set(0, .030, -.21); vmFlash.visible = false;
 vmGun.add(vmFlash);
 
 /* ============================================================
@@ -3481,8 +3459,9 @@ function fire(){
   // view model kick
   vmKick = 1;
   vmSlideT = 1;
+  vmFlash.position.copy(vmMuzzleLocal());
   vmFlash.visible = true; vmFlash.material.rotation = rand(0, 6.28);
-  vmFlash.scale.setScalar(rand(.46,.62));
+  vmFlash.scale.setScalar(rand(.13,.19));
   vmFlashLight.intensity = 9;
   flashTimer = .075;
   shellEject();
@@ -3513,7 +3492,7 @@ function fire(){
     else if (db < Infinity){ oppDist = db; hitOpp = true; head = false; }
   }
 
-  const muzzleWorld = new THREE.Vector3(0, 0, -.2).applyMatrix4(vmGun.matrixWorld);
+  const muzzleWorld = vmMuzzleWorld();
 
   G.shotDbg = { wall: +wallDist.toFixed(2), opp: oppDist === Infinity ? -1 : +oppDist.toFixed(2), hit: hitOpp, head };
   if (hitOpp && oppDist < wallDist){
@@ -3541,10 +3520,17 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.066, -.066, -.440),
+  hip: new THREE.Vector3(.098, -.182, -.400),
   ads: new THREE.Vector3(.0, -.066, -.345),
-  scale: .84, rotX: -.05, rotY: .62, rotZ: -.10
+  scale: .84, rotX: .0, rotY: .02, rotZ: -.06
 };
+/* the barrel tip in gun space: the tracer and the muzzle flash both leave from here,
+   so what the player sees and what the shot does cannot drift apart */
+function vmMuzzleLocal(){
+  const heavy = (typeof G !== 'undefined' && G && G.role === 'host');
+  return new THREE.Vector3(0, .046, heavy ? -.315 : -.168);
+}
+function vmMuzzleWorld(){ return vmMuzzleLocal().applyMatrix4(vmGun.matrixWorld); }
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
   if (G.reloading || G.ammo === G.mag || !P.alive || !G.running || G.over) return;
@@ -4134,9 +4120,9 @@ function updateViewModel(dt){
   vmRig.rotation.x = VM_BASE.rotX + kick * .16 + Math.sin(performance.now()/2400) * .006 + reloadDip * .85;
   /* from the hip the support hand only ever reads as a second dark mass beside the grip,
      which makes the gun look like it floats between two hands: show it only when aiming */
-  leftHand.visible = true;   /* both hands are on the weapon at all times */
+  leftHand.visible = !NO_HAND;   /* both hands are on the weapon at all times */
   vmRig.rotation.y = VM_BASE.rotY * (1 - adsT) + Math.sin(performance.now()/3100) * .008 - reloadDip * .35;
-  vmRig.rotation.z = VM_BASE.rotZ + kick * .05 + reloadDip * .55;
+  vmRig.rotation.z = VM_BASE.rotZ * (1 - adsT) + kick * .05 + reloadDip * .55;
   vmRig.position.y -= reloadDip * .10;
 
   // slide cycling
