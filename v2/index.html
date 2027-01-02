@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020540">
+<html lang="ar" dir="rtl" data-build="202701020550">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1220,6 +1220,73 @@ function buildArena(TH){
     else if (kind === 'sand') addSandbags(it[1]*s, it[2]*s, it[3], it[4], (it[5]||0) + (flip ? Math.PI : 0));
   };
   for (const it of items){ place(it, false); if (!(it[1] === 0 && it[2] === 0)) place(it, true); }
+
+  /* ---------- structure: shutter door, catwalk, ducts, vents ---------- */
+  const structDark = new THREE.MeshStandardMaterial({ color: 0x3a434c, roughness: .52, metalness: .72 });
+  const structSteel = new THREE.MeshStandardMaterial({ color: 0x93a0ab, roughness: .42, metalness: .82 });
+  /* roller shutter door on the far wall */
+  {
+    const dw = 4.4, dh = 3.3, z = H - .44;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(dw, dh, .10), structSteel);
+    door.position.set(0, dh/2, z); door.castShadow = true; AG.add(door);
+    for (let i = 0; i < 15; i++){
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(dw, .025, .13), structDark);
+      slat.position.set(0, .12 + i * (dh / 15), z + .015); AG.add(slat);
+    }
+    for (const sx of [-1, 1]){
+      const post = new THREE.Mesh(new THREE.BoxGeometry(.22, dh + .35, .22), structDark);
+      post.position.set(sx * (dw/2 + .11), (dh + .35)/2, z); AG.add(post);
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(dw + .6, .30, .26), structDark);
+    lintel.position.set(0, dh + .28, z); AG.add(lintel);
+    const boxm = new THREE.Mesh(new THREE.CylinderGeometry(.20, .20, dw * .8, 12), structSteel);
+    boxm.rotation.z = Math.PI/2; boxm.position.set(0, dh + .52, z); AG.add(boxm);
+  }
+  /* wall vents: four grilles, so the walls are not blank slabs */
+  for (const [vx, vz, ry] of [[-H + .43, -4, Math.PI/2], [-H + .43, 5, Math.PI/2], [H - .43, -5, -Math.PI/2], [H - .43, 4, -Math.PI/2]]){
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.0, .10), structDark);
+    frame.position.set(vx, 3.1, vz); frame.rotation.y = ry; AG.add(frame);
+    for (let i = 0; i < 6; i++){
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(1.4, .055, .06), structSteel);
+      blade.position.set(vx + Math.sin(ry) * .06, 2.72 + i * .15, vz + Math.cos(ry) * .06);
+      blade.rotation.y = ry; blade.rotation.x = -.35; AG.add(blade);
+    }
+  }
+  if (!TH.noCeil){
+    /* mezzanine catwalk down one side, with railing and a ladder */
+    const cw = 1.5, cy = 2.85, cz0 = -H + .5, cz1 = H - .5, cx = -H + cw/2 + .06;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(cw, .14, cz1 - cz0), structDark);
+    deck.position.set(cx, cy, 0); deck.castShadow = true; deck.receiveShadow = true; AG.add(deck);
+    const railTop = new THREE.Mesh(new THREE.BoxGeometry(.08, .08, cz1 - cz0), structSteel);
+    railTop.position.set(cx + cw/2 - .06, cy + 1.02, 0); AG.add(railTop);
+    const railMid = railTop.clone(); railMid.position.y = cy + .55; AG.add(railMid);
+    for (let z = cz0; z <= cz1; z += 1.2){
+      const post = new THREE.Mesh(new THREE.BoxGeometry(.07, 1.05, .07), structSteel);
+      post.position.set(cx + cw/2 - .06, cy + .52, z); AG.add(post);
+    }
+    for (let z = cz0 + .4; z < cz1; z += 2.4){
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(cw * .9, .10, .10), structDark);
+      brace.position.set(cx, cy - .18, z); brace.rotation.z = .5; AG.add(brace);
+    }
+    /* ladder at the near end */
+    for (const sx of [-.22, .22]){
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, cy, 8), structSteel);
+      rail.position.set(cx + sx, cy/2, cz1 - .3); AG.add(rail);
+    }
+    for (let y = .35; y < cy; y += .34){
+      const rung = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .5, 8), structSteel);
+      rung.rotation.z = Math.PI/2; rung.position.set(cx, y, cz1 - .3); AG.add(rung);
+    }
+    /* ceiling ducts running the length of the room */
+    for (const dx of [-11.2, 11.2]){
+      const duct = new THREE.Mesh(new THREE.CylinderGeometry(.17, .17, H*2 - 1, 14), structSteel);
+      duct.rotation.x = Math.PI/2; duct.position.set(dx, CEIL - .42, 0); AG.add(duct);
+      for (let z = -H + 2; z < H - 1; z += 3.2){
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(.20, .20, .10, 14), structDark);
+        ring.rotation.x = Math.PI/2; ring.position.set(dx, CEIL - .42, z); AG.add(ring);
+      }
+    }
+  }
 
   /* ---------- light fixtures ---------- */
   const housingMat = new THREE.MeshStandardMaterial({ color: 0x1d242b, roughness: .6, metalness: .7 });
