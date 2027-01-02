@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020600">
+<html lang="ar" dir="rtl" data-build="202701020620">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1342,6 +1342,52 @@ function buildArena(TH){
       blade.rotation.y = ry; blade.rotation.x = -.35; AG.add(blade);
     }
   }
+  /* ---------- open-air maps: one built structure each ---------- */
+  if (TH === MAPS.desert){
+    /* timber watchtower on the far corner: legs, deck, railing, ladder, shade roof */
+    const wood  = new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: .9,  metalness: .05 });
+    const wood2 = new THREE.MeshStandardMaterial({ color: 0x6b5033, roughness: .92, metalness: .05 });
+    const tx = -H + 3.2, tz = -H + 3.2, deckY = 3.8, hw = 1.9;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]){
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(.20, deckY, .20), wood2);
+      leg.position.set(tx + sx*hw, deckY/2, tz + sz*hw); leg.castShadow = true; AG.add(leg);
+    }
+    for (const sz of [-1, 1]){
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(hw*2.1, .12, .12), wood2);
+      b1.position.set(tx, deckY*.52, tz + sz*hw); b1.rotation.z = .58; AG.add(b1);
+      const b2 = b1.clone(); b2.rotation.z = -.58; AG.add(b2);
+    }
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(hw*2 + .34, .16, hw*2 + .34), wood);
+    deck.position.set(tx, deckY, tz); deck.castShadow = true; deck.receiveShadow = true; AG.add(deck);
+    for (const [ox, oz, w, d] of [[0,-1,hw*2+.34,.08],[0,1,hw*2+.34,.08],[-1,0,.08,hw*2+.34],[1,0,.08,hw*2+.34]]){
+      const top = new THREE.Mesh(new THREE.BoxGeometry(w, .09, d), wood);
+      top.position.set(tx + ox*(hw+.13), deckY + 1.0, tz + oz*(hw+.13)); AG.add(top);
+      const mid = top.clone(); mid.position.y = deckY + .55; AG.add(mid);
+    }
+    for (let i = -1; i <= 1; i++){
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(.07, 1.05, .07), wood2);
+      p1.position.set(tx + i*hw, deckY + .52, tz - (hw+.13)); AG.add(p1);
+      const p2 = p1.clone(); p2.position.z = tz + (hw+.13); AG.add(p2);
+      const p3 = new THREE.Mesh(new THREE.BoxGeometry(.07, 1.05, .07), wood2);
+      p3.position.set(tx - (hw+.13), deckY + .52, tz + i*hw); AG.add(p3);
+      const p4 = p3.clone(); p4.position.x = tx + (hw+.13); AG.add(p4);
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]){
+      const post = new THREE.Mesh(new THREE.BoxGeometry(.10, 1.55, .10), wood2);
+      post.position.set(tx + sx*(hw+.04), deckY + .78 + .77, tz + sz*(hw+.04)); AG.add(post);
+    }
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(hw*2 + .95, .12, hw*2 + .95), wood);
+    roof.position.set(tx, deckY + 2.55, tz); roof.castShadow = true; AG.add(roof);
+    for (const sx of [-.28, .28]){
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, deckY, 8), wood2);
+      rail.position.set(tx + sx, deckY/2, tz + hw + .30); AG.add(rail);
+    }
+    for (let y = .35; y < deckY; y += .34){
+      const rung = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .62, 8), wood2);
+      rung.rotation.z = Math.PI/2; rung.position.set(tx, y, tz + hw + .30); AG.add(rung);
+    }
+  }
+
   if (!TH.noCeil){
     /* mezzanine catwalk down one side, with railing and a ladder */
     const cw = 1.5, cy = 2.85, cz0 = -H + .5, cz1 = H - .5, cx = -H + cw/2 + .06;
