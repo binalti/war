@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021532">
+<html lang="ar" dir="rtl" data-build="202701021540">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -2336,11 +2336,11 @@ LEATHER_BUMP.repeat.set(3, 3);
 METAL_BUMP.repeat.set(2, 2);
 
 const MAT = {
-  gunMetal: new THREE.MeshPhysicalMaterial({ color: 0x7d8893, metalness: .88, roughness: .28,
+  gunMetal: new THREE.MeshPhysicalMaterial({ color: 0x6d7681, metalness: .88, roughness: .30,
     roughnessMap: METAL_ROUGH, envMapIntensity: 2.1, clearcoat: .8, clearcoatRoughness: .18,
     bumpMap: METAL_BUMP, bumpScale: .0022, normalMap: METAL_N, normalScale: new THREE.Vector2(.55, .55) }),
   gunDark:  new THREE.MeshStandardMaterial({ color: 0x1a1e23, metalness: .62, roughness: .34, envMapIntensity: 1.1 }),
-  gunEdge:  new THREE.MeshStandardMaterial({ color: 0xd6e0ea, metalness: .95, roughness: .12,
+  gunEdge:  new THREE.MeshStandardMaterial({ color: 0xa8b2bd, metalness: .92, roughness: .24,
     envMapIntensity: 2.3, emissive: 0x161c24, emissiveIntensity: .5 }),
   gunSer:   new THREE.MeshPhysicalMaterial({ color: 0x5b656f, metalness: .82, roughness: .30,
     roughnessMap: METAL_ROUGH, clearcoat: .5, clearcoatRoughness: .26, envMapIntensity: 1.6 }),
@@ -2353,14 +2353,28 @@ const MAT = {
   hair:     new THREE.MeshStandardMaterial({ color: 0x14100e, metalness: 0, roughness: .95 }),
   sleeve:   new THREE.MeshStandardMaterial({ color: 0x2a3138, metalness: .06, roughness: .92 }),
   /* the first-person hands get their own tan leather so they read against the black pistol */
-  vmGlove:    new THREE.MeshStandardMaterial({ color: 0x6d5c42, metalness: .04, roughness: .90, envMapIntensity: .30, bumpMap: LEATHER_BUMP, bumpScale: .007, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
+  vmGlove:    new THREE.MeshStandardMaterial({ color: 0x5e5140, metalness: .04, roughness: .90, envMapIntensity: .30, bumpMap: LEATHER_BUMP, bumpScale: .007, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
   vmGloveHi:  new THREE.MeshStandardMaterial({ color: 0x836f4e, metalness: .05, roughness: .84, envMapIntensity: .34, bumpMap: LEATHER_BUMP, bumpScale: .006, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.9, .9) }),
   vmGloveDark:new THREE.MeshStandardMaterial({ color: 0x352c1f, metalness: .04, roughness: .95, envMapIntensity: .22, bumpMap: LEATHER_BUMP, bumpScale: .005 }),
+  vmSleeve:   new THREE.MeshStandardMaterial({ color: 0x3b4139, metalness: .05, roughness: .93, envMapIntensity: .22 }),
+  vmSleeveHi: new THREE.MeshStandardMaterial({ color: 0x4b5148, metalness: .06, roughness: .88, envMapIntensity: .26 }),
   boot:     new THREE.MeshStandardMaterial({ color: 0x191b1e, metalness: .2, roughness: .8 }),
   vest:     new THREE.MeshStandardMaterial({ color: 0x252b31, metalness: .15, roughness: .85 }),
   glass:    new THREE.MeshStandardMaterial({ color: 0x0a0d10, metalness: .9, roughness: .18 })
 };
 
+/* a tapered limb segment: r0 at a, r1 at b. Used for the forearms so they widen into the
+   sleeve instead of reading as a stick of constant thickness. */
+function taperSeg(a, b, r0, r1, mat, sides){
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const d = new THREE.Vector3().subVectors(B, A); const len = d.length();
+  const geo = new THREE.CylinderGeometry(r1, r0, len, sides || 14, 1, false);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.copy(A).add(B).multiplyScalar(.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize());
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
 function seg(a, b, r, mat, segs){
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
   const d = new THREE.Vector3().subVectors(B, A);
@@ -2668,6 +2682,21 @@ function dressHeavyGun(g){
   g.add(bx(.023, .0035, .006, GOLD, 0, CY - .002, -.203));
   /* rear sight kept tall so the sight line reads */
   g.add(bx(.021, .012, .010, MAT.gunDark, 0, CY + .019, .028));
+  /* ---- front end: handguard, long barrel, top rail, front sight ---- */
+  g.add(bx(.034, .042, .116, MAT.gunPoly, 0, CY - .004, -.248));
+  for (let i = 0; i < 3; i++)                                  // vent slots down both flanks
+    g.add(bx(.036, .009, .016, MAT.gunDark, 0, CY + .010 - i * .013, -.248));
+  g.add(bx(.030, .004, .118, MAT.gunEdge, 0, CY + .0175, -.248));  // bright top edge of the handguard
+  const brl3 = new THREE.Mesh(new THREE.CylinderGeometry(.0082, .0082, .150, 14), MAT.gunMetal);
+  brl3.rotation.x = Math.PI/2; brl3.position.set(0, CY + .002, -.262); brl3.castShadow = true; g.add(brl3);
+  g.add(bx(.020, .018, .030, MAT.gunDark, 0, CY + .002, -.330));   // muzzle brake
+  g.add(bx(.022, .0035, .032, MAT.gunEdge, 0, CY + .012, -.330));
+  for (let i = 0; i < 5; i++)                                      // top rail teeth
+    g.add(bx(.015, .0055, .009, MAT.gunDark, 0, CY + .0285, -.196 - i * .019));
+  g.add(bx(.017, .004, .104, MAT.gunMetal, 0, CY + .0245, -.238));
+  g.add(bx(.0060, .022, .009, MAT.gunDark, 0, CY + .040, -.298));  // front sight post
+  g.add(bx(.019, .005, .012, MAT.gunDark, 0, CY + .050, -.298));   // hood over it
+  g.add(bx(.0040, .0040, .0040, MAT.gunEdge, 0, CY + .046, -.298));
   return g;
 }
 
@@ -2763,10 +2792,14 @@ const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
 const nailEdge = bx(.0016, .0040, .0055, HH, -.0168, .0046, .0055, .40);
 rightHand.add(nailEdge);
 /* wrist, cuff band, then one short thick forearm running down and to the right, off frame */
-rightHand.add(bx(.036, .018, .038, HD, -.0090, -.0930, .0290, GRIP_TILT));
-const cuffLip = bx(.038, .005, .040, HH, -.0090, -.0845, .0290, GRIP_TILT);
+/* wrist, cuff band, then the forearm: thick at the elbow, tapering into the glove, entering
+   from the bottom-right of the frame at a natural angle instead of a thin stick */
+rightHand.add(bx(.044, .024, .046, HD, -.0090, -.0940, .0290, GRIP_TILT));
+const cuffLip = bx(.048, .009, .050, HH, -.0090, -.0838, .0290, GRIP_TILT);
 rightHand.add(cuffLip);
-rightHand.add(seg([-.0090, -.1000, .0330], [.0480, -.2900, -.0400], .0110, MAT.sleeve));
+rightHand.add(bx(.050, .010, .052, MAT.vmSleeveHi, -.0090, -.0875, .0290, GRIP_TILT));
+rightHand.add(taperSeg([-.0090, -.0985, .0310], [.0620, -.3200, -.0250], .0265, .0480, MAT.vmSleeve));
+rightHand.add(taperSeg([.0620, -.3200, -.0250], [.1250, -.4700, -.0700], .0480, .0560, MAT.vmSleeve, 12));
 /* yaw the hand about the knuckle line so the fingers sweep across the near face of the
    grip instead of hiding behind the back of the hand from the camera's angle */
 {
@@ -2804,7 +2837,10 @@ const leftHand = new THREE.Group();
   }
   leftHand.add(handMesh(Q, HN));
 }
-leftHand.add(seg([.0200, -.0900, .0400], [.0230, -.1500, .0000], .0190, MAT.sleeve));
+leftHand.add(bx(.040, .020, .042, HD, .0200, -.0920, .0400));
+leftHand.add(bx(.044, .009, .046, HH, .0200, -.0830, .0400));
+leftHand.add(taperSeg([.0200, -.0960, .0410], [.0400, -.3000, -.0100], .0250, .0450, MAT.vmSleeve));
+leftHand.add(taperSeg([.0400, -.3000, -.0100], [.0800, -.4500, -.0600], .0450, .0540, MAT.vmSleeve, 12));
 leftHand.position.set(0, 0, 0);
 leftHand.scale.setScalar(1.06);
 vmRig.add(leftHand);
@@ -3482,9 +3518,9 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.062, -.072, -.426),
+  hip: new THREE.Vector3(.066, -.066, -.440),
   ads: new THREE.Vector3(.0, -.066, -.345),
-  scale: .84, rotX: -.05, rotY: .34, rotZ: -.10
+  scale: .84, rotX: -.05, rotY: .62, rotZ: -.10
 };
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
