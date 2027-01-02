@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020510">
+<html lang="ar" dir="rtl" data-build="202701020520">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1500,6 +1500,11 @@ function makePistol(){
     g.add(bx(.0022, SH * .46, .0024, MAT.gunSer, -SW/2 - .0006, CY, -.112 + i * .0056));
   g.add(bx(.0022, .010, .004, MAT.gunDark, -SW/2 - .0006, CY - .006, -.100));   // front sight base shadow
 
+  /* rear of the slide: back plate and hammer, so the rear is not a flat block */
+  g.add(bx(SW * .92, SH * .96, .006, MAT.gunDark, 0, CY, .0405));
+  g.add(bx(.013, .007, .010, MAT.gunMetal, 0, CY - .004, .0455));
+  g.add(bar(.020, .010, .008, .003, .0008, MAT.gunMetal, 0, CY - .012, .0450));  // beavertail
+
   /* ---- frame ---- */
   g.add(bar(.024, .019, .152, .004, .0012, MAT.gunPoly, 0, .020, -.040));    // frame rails
   g.add(bx(.026, .015, .092, MAT.gunPoly, 0, .013, -.086));    // dust cover
@@ -2272,9 +2277,9 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.040, -.040, -.360),
+  hip: new THREE.Vector3(.030, -.050, -.356),
   ads: new THREE.Vector3(.0, -.058, -.315),
-  scale: .80, rotX: -.02, rotY: .30, rotZ: -.12
+  scale: .76, rotX: -.06, rotY: .22, rotZ: -.06
 };
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
