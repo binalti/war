@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020340">
+<html lang="ar" dir="rtl" data-build="202701020350">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -586,7 +586,7 @@ let FOG_BASE = 0.011;
 const QTIERS = [
   { name: 'high', pr: Math.min(DPR, IS_MOBILE ? 1.0 : 1.5), shadow: true, shadowSize: 1024, lamps: IS_MOBILE ? 4 : 9, dust: !IS_MOBILE, rim: !IS_MOBILE, far: 120, fogMul: 1.0, env: true },
   { name: 'mid',  pr: Math.min(DPR, 0.85), shadow: true, shadowSize: 512, lamps: 3, dust: false, rim: false, far: 95,  fogMul: 1.3, env: true },
-  { name: 'low',  pr: Math.min(DPR, 0.6),  shadow: false, shadowSize: 512, lamps: 2, dust: false, rim: false, far: 68,  fogMul: 1.8, env: false }
+  { name: 'low',  pr: Math.min(DPR, 0.6),  shadow: false, shadowSize: 512, lamps: 2, dust: false, rim: false, far: 68,  fogMul: 1.35, env: false }
 ];
 
 /* ---------- device detection: picks the starting quality before the first frame ---------- */
@@ -1261,8 +1261,12 @@ function buildArena(TH){
   FOG_BASE = TH.fogD;
 
   /* ---------- global lights ---------- */
-  AG.add(new THREE.AmbientLight(TH.amb[0], TH.amb[1]));
-  AG.add(new THREE.HemisphereLight(TH.hemi[0], TH.hemi[1], TH.hemi[2]));
+  /* the weak tier loses shadows and half the lamps, so its fill light is lifted to keep the
+     overall brightness and contrast close to the strong tier instead of looking like another game */
+  ARENA.TH = TH;
+  ARENA.amb = new THREE.AmbientLight(TH.amb[0], TH.amb[1]);
+  ARENA.hemi = new THREE.HemisphereLight(TH.hemi[0], TH.hemi[1], TH.hemi[2]);
+  AG.add(ARENA.amb); AG.add(ARENA.hemi);
   const rim = new THREE.DirectionalLight(TH.rim[0], TH.rim[1]);
   rim.position.set(10, 9, -14); AG.add(rim);
   const dir = new THREE.DirectionalLight(TH.dir[0], TH.dir[1]);
@@ -3240,9 +3244,15 @@ function applyQuality(mode){
     const want = wantNormals ? (m.userData.nmap || null) : null;
     if (m.normalMap !== want){ m.normalMap = want; m.needsUpdate = true; }
   });
-  LAMP_LIGHTS.forEach((l, i) => { l.visible = i < c.lamps; l.intensity = i < c.lamps ? 30 : 0; });
+  /* two lamps instead of four leaves the room dark, so the weak tier runs them hotter */
+  const LAMP_I = 30 * (quality >= 2 ? 2.4 : 1);
+  LAMP_LIGHTS.forEach((l, i) => { l.visible = i < c.lamps; l.intensity = i < c.lamps ? LAMP_I : 0; });
   if (ARENA.dust) ARENA.dust.visible = c.dust;
   if (typeof oppRim !== 'undefined' && oppRim) oppRim.visible = c.rim;
+  renderer.toneMappingExposure = 1.34 * (quality >= 2 ? 1.22 : 1);
+  const lift = quality >= 2 ? 1.7 : 1, THx = ARENA.TH || MAPS.steel;
+  if (ARENA.amb) ARENA.amb.intensity = THx.amb[1] * lift;
+  if (ARENA.hemi) ARENA.hemi.intensity = THx.hemi[2] * lift;
   const envTex = (c.env && typeof ENV_TEX !== 'undefined' && ENV_TEX) ? ENV_TEX : null;
   /* metals with no reflection map shade almost black, so the weak tier trades metalness for
      diffuse light on the view model and keeps the weapon and gloves readable */
