@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021215">
+<html lang="ar" dir="rtl" data-build="202701021235">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1869,6 +1869,18 @@ function bx(w,h,d,mat,x,y,z,rx,ry,rz){
   m.castShadow = true; m.receiveShadow = true;
   return m;
 }
+function limb(a, b, w, h, mat){
+  /* a flat segment: a box of width w (x) and height h (y) stretched along a->b.
+     Used for the hand, where capsule chains read as beads and boxes read as segments. */
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const d = new THREE.Vector3().subVectors(B, A);
+  const len = Math.max(.002, d.length());
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, len), mat);
+  m.position.copy(A).add(B).multiplyScalar(.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.clone().normalize());
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
 
 /* ============================================================
    pistol (shared by the view model and the opponent)
@@ -2079,66 +2091,77 @@ function applyWeaponVisual(){
 vmRig.add(vmGun);
 const vmSlide = vmGun.userData.slide;
 
-/* shooting hand. Reference frame is the pistol grip: the grip occupies x +-0.0135,
-   y -0.005..-0.077, z 0.022..0.069 and leans back 0.20 rad. The near face of that grip
-   (x = -0.0135) is what the first-person camera looks at, so the read has to come from a
-   FLAT back-of-hand slab on that face with four fingers wrapping forward over it. A rounded
-   palm blob hides the fingers and reads as an egg, so there is no palm blob here. */
+/* Shooting hand. Frame of reference is the pistol grip: it occupies x +-0.0135,
+   y -0.005..-0.077, z 0.022..0.069, leaning back 0.20 rad. The first-person camera looks
+   almost straight at the near face of that grip (x = -0.0135), so the hand is posed the way
+   the camera can read it: the back of the hand sits at the REAR of the grip (z 0.052..0.072)
+   and the four fingers run forward across the near face (z 0.052 down to 0.012), curling
+   round the front strap with their tips reaching past the far edge. Flat segments only: a
+   chain of capsules reads as a stack of beads at this size. */
 const rightHand = new THREE.Group();
 const GRIP_TILT = -.20;
-/* back of the hand: a flat slab lying against the near face of the grip */
-rightHand.add(bx(.0125, .0490, .0340, MAT.vmGlove, -.0185, -.0350, .0480, GRIP_TILT));
-/* heel of the hand, tapering down to the wrist */
-rightHand.add(bx(.0115, .0180, .0260, MAT.vmGlove, -.0170, -.0620, .0400, GRIP_TILT));
-/* four fingers, stacked in y, each wrapping forward across the near face and curling round
-   the front strap. Kept clear of each other so they read as digits, not one slab. */
+const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
+
+/* --- back of the hand: widest across the knuckles, tapering back to the wrist --- */
+rightHand.add(limb([-.0180, -.0030, .0630], [-.0175, -.0300, .0650], .0130, .0165, HN));
+rightHand.add(limb([-.0175, -.0300, .0645], [-.0165, -.0480, .0610], .0122, .0150, HN));
+rightHand.add(limb([-.0165, -.0480, .0610], [-.0150, -.0640, .0570], .0105, .0130, HN));
+/* tendon ridges, raised on the near face of the hand */
 for (let i = 0; i < 4; i++){
-  const y0 = -.0120 - i * .0152;
-  const z0 = .0560 + i * .0036;
-  const r = .0064 - i * .0005;
-  const A = [-.0225, y0, z0];
-  const B = [-.0195, y0 - .0020, z0 - .0150];
-  const C = [-.0160, y0 - .0038, z0 - .0285];
-  const D = [-.0070, y0 - .0050, z0 - .0325];
-  /* knuckle: a short capsule capping the finger instead of a sphere, so it reads as a joint */
-  rightHand.add(seg([A[0] + .0018, A[1] + .0010, A[2] + .0030], [A[0] - .0012, A[1] - .0010, A[2] - .0035], r * 1.06, MAT.vmGloveHi));
-  rightHand.add(seg(A, B, r, MAT.vmGlove));
-  rightHand.add(seg(B, C, r * .96, MAT.vmGlove));
-  rightHand.add(seg(C, D, r * .88, MAT.vmGlove));
-  rightHand.add(seg([D[0] + .0012, D[1], D[2] + .0030], [D[0] - .0010, D[1] - .0010, D[2] - .0030], r * .92, MAT.vmGloveHi));
-  /* crease between this finger and the next, on the back of the hand */
-  rightHand.add(seg([-.0230, y0 - .0078, z0 - .0020], [-.0198, y0 - .0096, z0 - .0180], .0014, MAT.vmGloveDark));
+  const y = -.0080 - i * .0138;
+  rightHand.add(limb([-.0245, y, .0650], [-.0240, y - .0015, .0530], .0018, .0044, HH));
 }
-/* thumb: laid along the near side of the frame, above the trigger, pressing the frame */
-rightHand.add(seg([-.0225, -.0060, .0500], [-.0180, .0030, .0270], .0068, MAT.vmGloveHi));
-rightHand.add(seg([-.0180, .0030, .0270], [-.0130, .0075, .0060], .0056, MAT.vmGlove));
-rightHand.add(blob(.0058, .0058, .0062, MAT.vmGloveHi, -.0130, .0075, .0060));
-/* wrist, cuff band, then one short thick forearm running down and to the right, off the
-   bottom-right of the frame. Long thin cylinders read as sticks, so it stays short. */
-rightHand.add(seg([-.0150, -.0600, .0400], [-.0090, -.1000, .0180], .0150, MAT.vmGlove));
-rightHand.add(bx(.044, .020, .044, MAT.vmGloveDark, -.0080, -.1080, .0150, GRIP_TILT));
-rightHand.add(bx(.046, .006, .046, MAT.vmGloveHi, -.0080, -.0985, .0150, GRIP_TILT));
-rightHand.add(seg([-.0060, -.1180, .0130], [.0350, -.2480, -.0480], .0205, MAT.sleeve));
-rightHand.position.set(.002, .004, .012);
+/* knuckle ridge across the back of the hand */
+rightHand.add(limb([-.0242, -.0050, .0685], [-.0242, -.0590, .0685], .0042, .0062, HH));
+
+/* --- four fingers: three flat segments each, different lengths and curl, tips reaching
+       past the far edge of the grip so the hand reads as wrapping it --- */
+const FINGERS = [
+  { y: -.0110, z: .0545, l1: .0150, l2: .0130, l3: .0120, w: .0084, drop: .0055, x2: .0060, x3: .0110 },
+  { y: -.0255, z: .0525, l1: .0160, l2: .0140, l3: .0130, w: .0088, drop: .0060, x2: .0065, x3: .0120 },
+  { y: -.0400, z: .0500, l1: .0150, l2: .0130, l3: .0115, w: .0082, drop: .0055, x2: .0060, x3: .0110 },
+  { y: -.0540, z: .0470, l1: .0120, l2: .0105, l3: .0090, w: .0072, drop: .0048, x2: .0050, x3: .0090 }
+];
+for (const F of FINGERS){
+  const y0 = F.y, z0 = F.z, t = F.w;
+  const A = [-.0255, y0, z0 - .0010];
+  const B = [-.0262, y0 - F.drop * .30, z0 - F.l1];
+  const C = [-.0205, y0 - F.drop * .62, z0 - F.l1 - F.l2];
+  const D = [ F.x3, y0 - F.drop * .92, z0 - F.l1 - F.l2 - F.l3];
+  rightHand.add(limb(A, B, t * .68, t, HN));        /* proximal, across the near face */
+  rightHand.add(limb(B, C, t * .62, t * .94, HN));   /* middle, turning the corner */
+  rightHand.add(limb(C, D, t * .54, t * .86, HN));   /* distal, round the front strap */
+  /* joints: slight bulges on the outside of the bend, not balls */
+  rightHand.add(bx(t * .30, t * .92, t * .50, HH, A[0] - t * .26, A[1] + .0006, A[2] - .0012, GRIP_TILT));
+  rightHand.add(bx(t * .28, t * .86, t * .46, HH, B[0] - t * .26, B[1] + .0004, B[2] - .0006, GRIP_TILT));
+  rightHand.add(bx(t * .26, t * .80, t * .42, HH, C[0] - t * .22, C[1] + .0002, C[2] - .0004, GRIP_TILT));
+  /* crease between this finger and the next, on the back of the hand */
+  rightHand.add(limb([-.0285, y0 - t * .54, z0 - .0030], [-.0290, y0 - t * .56, z0 - F.l1 - .0020], .0014, .0022, HD));
+}
+
+/* --- thumb: laid along the near side of the frame above the trigger, angled up --- */
+rightHand.add(limb([-.0225, -.0100, .0600], [-.0205, .0015, .0400], .0070, .0084, HN));
+rightHand.add(limb([-.0205, .0015, .0400], [-.0158, .0100, .0190], .0060, .0074, HN));
+rightHand.add(bx(.0032, .0062, .0092, HH, -.0210, .0020, .0400, .30));       /* thumb joint */
+rightHand.add(bx(.0018, .0044, .0062, HH, -.0182, .0086, .0225, .40));       /* nail edge */
+/* wrist, cuff band, then one short thick forearm running down and to the right, off frame */
+rightHand.add(limb([-.0165, -.0620, .0585], [-.0100, -.0980, .0330], .0130, .0150, HN));
+rightHand.add(bx(.044, .020, .044, HD, -.0090, -.1060, .0290, GRIP_TILT));
+rightHand.add(bx(.046, .006, .046, HH, -.0090, -.0965, .0290, GRIP_TILT));
+rightHand.add(seg([-.0070, -.1180, .0250], [.0350, -.2480, -.0480], .0205, MAT.sleeve));
+rightHand.position.set(.0005, .004, .0005);
 rightHand.scale.setScalar(1.10);
 vmRig.add(rightHand);
 
-/* support hand: the far side of the grip. Nothing of it should read as a second blob, so
-   only the finger tips crossing the front strap and the thumb on the far side of the frame
-   are modelled, and there is no long sleeve. */
+/* Support hand: only its far side is ever seen, so it is a thumb and a knuckle mass, with
+   no finger column. Two hands flanking the grip read as the gun floating between them. */
 const leftHand = new THREE.Group();
-for (let i = 0; i < 4; i++){
-  const y0 = -.0130 - i * .0148;
-  const z0 = .0530 + i * .0036;
-  const r = .0060 - i * .0005;
-  leftHand.add(seg([.0225, y0, z0], [.0165, y0 - .0024, z0 - .0175], r, MAT.vmGlove));
-  leftHand.add(seg([.0165, y0 - .0024, z0 - .0175], [.0105, y0 - .0044, z0 - .0300], r * .95, MAT.vmGlove));
-  leftHand.add(seg([.0105 + .0012, y0 - .0044, z0 - .0300 + .0030], [.0105 - .0010, y0 - .0054, z0 - .0300 - .0030], r * .92, MAT.vmGloveHi));
-}
-leftHand.add(seg([.0205, -.0035, .0500], [.0150, .0035, .0270], .0062, MAT.vmGloveHi));
-leftHand.add(seg([.0150, .0035, .0270], [.0100, .0075, .0060], .0052, MAT.vmGlove));
-leftHand.add(seg([.0170, -.0580, .0380], [.0210, -.0900, .0180], .0135, MAT.vmGlove));
-leftHand.add(bx(.040, .018, .040, MAT.vmGloveDark, .0215, -.0970, .0150, GRIP_TILT));
+leftHand.add(limb([.0215, -.0150, .0580], [.0190, .0000, .0410], .0070, .0084, HN));
+leftHand.add(limb([.0190, .0000, .0410], [.0130, .0080, .0200], .0060, .0074, HN));
+leftHand.add(bx(.0028, .0054, .0082, HH, .0195, .0008, .0410, .30));
+leftHand.add(limb([.0200, -.0310, .0560], [.0185, -.0490, .0520], .0112, .0200, HN));
+leftHand.add(limb([.0185, -.0490, .0520], [.0200, -.0860, .0300], .0122, .0140, HN));
+leftHand.add(bx(.040, .018, .040, HD, .0210, -.0940, .0270, GRIP_TILT));
 leftHand.position.set(0, 0, 0);
 leftHand.scale.setScalar(1.06);
 vmRig.add(leftHand);
