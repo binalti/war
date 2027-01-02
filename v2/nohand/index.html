@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021345">
+<html lang="ar" dir="rtl" data-build="202701021355">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -941,6 +941,93 @@ function texPair(canvas, rx, ry, strength, roughBase, roughSpan){
   _pairCache.set(key, o);
   return o;
 }
+/* wind-blown sand: fine grain, soft ripples, and a few darker drifts, so the desert floor
+   stops reading as concrete with a warm filter over it */
+function sandCanvas(){
+  const c = cvs(512,512), x = c.getContext('2d');
+  x.fillStyle = '#8a6a44'; x.fillRect(0,0,512,512);
+  for (let i=0;i<34000;i++){
+    const v = 120 + Math.random()*90;
+    x.fillStyle = `rgba(${v|0},${(v*.82)|0},${(v*.58)|0},${.16+Math.random()*.5})`;
+    const sz = Math.random() < .94 ? 1.5 : 2.6;
+    x.fillRect(Math.random()*512, Math.random()*512, sz, sz);
+  }
+  /* ripples: long shallow waves, two directions crossing */
+  for (let k=0;k<2;k++){
+    x.save(); x.translate(256,256); x.rotate(k ? .55 : -.28); x.translate(-256,-256);
+    for (let i=0;i<46;i++){
+      const y = Math.random()*512, amp = 3 + Math.random()*7, w = .012 + Math.random()*.02;
+      x.strokeStyle = `rgba(${Math.random()<.5?70:210},${Math.random()<.5?52:170},${Math.random()<.5?30:120},${.05+Math.random()*.09})`;
+      x.lineWidth = 1 + Math.random()*2.2;
+      x.beginPath();
+      for (let px=0; px<=512; px+=8) x.lineTo(px, y + Math.sin(px*w*6.28) * amp);
+      x.stroke();
+    }
+    x.restore();
+  }
+  /* drifts: broad soft patches so the floor is not uniformly the same value */
+  for (let i=0;i<18;i++){
+    const g = x.createRadialGradient(Math.random()*512, Math.random()*512, 4, Math.random()*512, Math.random()*512, 60+Math.random()*120);
+    const dark = Math.random() < .5;
+    g.addColorStop(0, dark ? 'rgba(60,44,26,.20)' : 'rgba(226,196,150,.16)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0,0,512,512);
+  }
+  /* gravel flecks */
+  for (let i=0;i<900;i++){
+    const v = 40 + Math.random()*70;
+    x.fillStyle = `rgba(${v|0},${(v*.9)|0},${(v*.75)|0},${.25+Math.random()*.4})`;
+    x.beginPath(); x.arc(Math.random()*512, Math.random()*512, .7+Math.random()*1.5, 0, 6.28); x.fill();
+  }
+  return c;
+}
+
+/* desert walls: weathered sandstone courses instead of steel panels, with strata,
+   chipped edges and sand piled along the bottom */
+function sandstoneCanvas(){
+  const c = cvs(512,512), x = c.getContext('2d');
+  x.fillStyle = '#8a6a46'; x.fillRect(0,0,512,512);
+  for (let i=0;i<26000;i++){
+    const v = 110 + Math.random()*95;
+    x.fillStyle = `rgba(${v|0},${(v*.8)|0},${(v*.56)|0},${.12+Math.random()*.42})`;
+    const sz = Math.random() < .92 ? 1.8 : 3.4;
+    x.fillRect(Math.random()*512, Math.random()*512, sz, sz);
+  }
+  /* horizontal strata bands */
+  let y = 0;
+  while (y < 512){
+    const h = 14 + Math.random()*40;
+    const v = 96 + Math.random()*70;
+    x.fillStyle = `rgba(${v|0},${(v*.78)|0},${(v*.55)|0},${.16+Math.random()*.22})`;
+    x.fillRect(0, y, 512, h);
+    y += h;
+  }
+  /* mortar lines of rough stone courses, offset per row */
+  x.strokeStyle = 'rgba(48,34,20,.55)'; x.lineWidth = 2.4;
+  let row = 0;
+  for (let cy = 0; cy <= 512; cy += 64){
+    x.beginPath(); x.moveTo(0, cy); x.lineTo(512, cy); x.stroke();
+    const off = (row++ % 2) * 64;
+    for (let cx = off; cx <= 512; cx += 128){
+      x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx, cy + 64); x.stroke();
+    }
+  }
+  /* chipped highlight under each course line */
+  x.strokeStyle = 'rgba(240,214,170,.16)'; x.lineWidth = 1;
+  for (let cy = 2; cy <= 512; cy += 64){ x.beginPath(); x.moveTo(0, cy); x.lineTo(512, cy); x.stroke(); }
+  /* wind-scoured dark patches and sand build-up at the bottom of the tile */
+  for (let i=0;i<24;i++){
+    const g = x.createRadialGradient(Math.random()*512, Math.random()*512, 3, Math.random()*512, Math.random()*512, 40+Math.random()*110);
+    g.addColorStop(0, Math.random() < .55 ? 'rgba(58,40,22,.22)' : 'rgba(238,208,160,.18)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0,0,512,512);
+  }
+  const g2 = x.createLinearGradient(0, 512, 0, 430);
+  g2.addColorStop(0, 'rgba(214,178,124,.34)'); g2.addColorStop(1, 'rgba(214,178,124,0)');
+  x.fillStyle = g2; x.fillRect(0, 430, 512, 82);
+  return c;
+}
+
 function concreteCanvas(){
   const c = cvs(512,512), x = c.getContext('2d');
   x.fillStyle = '#2b3138'; x.fillRect(0,0,512,512);
@@ -1070,6 +1157,8 @@ function crateCanvas(){
 const _canvasCache = {};
 const TEX = {
   floor: () => texPair(detailCanvas(_canvasCache.floor || (_canvasCache.floor = concreteCanvas()), 1024, true), 8, 8, 4.2, .42, .40),
+  sand:  () => texPair(detailCanvas(_canvasCache.sand || (_canvasCache.sand = sandCanvas()), 1024, true), 6, 6, 3.0, .68, .26),
+  stone: (rx, ry) => texPair(detailCanvas(_canvasCache.stone || (_canvasCache.stone = sandstoneCanvas()), 1024), rx || 3, ry || 2, 3.0, .74, .22),
   wall:  (rx, ry) => texPair(detailCanvas(_canvasCache.wall || (_canvasCache.wall = wallCanvas()), 1024), rx || 6, ry || 1, 3.6, .50, .42),
   crate: () => texPair(detailCanvas(_canvasCache.crate || (_canvasCache.crate = crateCanvas()), 1024), 1, 1, 2.4, .58, .38),
   metal: (rx, ry) => texPair(detailCanvas(_canvasCache.wall || (_canvasCache.wall = wallCanvas()), 1024, true), rx || 1, ry || 1, 2.2, .34, .46)
@@ -1123,7 +1212,7 @@ const MAPS = {
     name: 'الصحراء', tag: 'صحراء', noCeil: true, ceilH: 5.0,
     lamps: [[-8,-8],[8,8],[-8,8],[8,-8],[0,0]],
     sky: 0xc99a6a, fog: 0xd8a878, fogD: 0.017,
-    floor: 0xd9b483, floorTint: 1.0, wall: 0xe0c296, ceil: 0x2a1f14, beam: 0x3d2c1a,
+    floor: 0xd9b483, floorTint: 1.0, floorTex: 'sand', wall: 0xe0c296, wallTex: 'stone', ceil: 0x2a1f14, beam: 0x3d2c1a,
     stripA: 0xffc46b, stripB: 0xff8a3d, paint: 0xffb057,
     crate: 0xb99a6a, metal: 0xc9b08a, barrelA: 0x8a5a34, barrelB: 0x6a5a44,
     amb: [0xffc890, 1.06], hemi: [0xfff0d4, 0x8a6038, 1.42],
@@ -1208,7 +1297,7 @@ function buildArena(TH){
   ARENA.textured = [];
   const track = m => { if (m.normalMap) m.userData.nmap = m.normalMap; ARENA.textured.push(m); return m; };
   const tint = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
-  const fp = TEX.floor();
+  const fp = (TH.floorTex === 'sand') ? TEX.sand() : TEX.floor();
   const floorMat = track(new THREE.MeshStandardMaterial({ map: fp.map, normalMap: fp.normalMap,
     roughnessMap: fp.roughnessMap, normalScale: new THREE.Vector2(1.35, 1.35),
     roughness: .70, metalness: .08, color: tint(TH.floor, TH.floorTint || .62), envMapIntensity: .75 }));
@@ -1248,7 +1337,7 @@ function buildArena(TH){
   }
 
   /* ---------- border walls ---------- */
-  const wp = TEX.wall(6, 1);
+  const wp = (TH.wallTex === 'stone') ? TEX.stone(3, 2) : TEX.wall(6, 1);
   const wallMat = track(new THREE.MeshStandardMaterial({ map: wp.map, normalMap: wp.normalMap,
     roughnessMap: wp.roughnessMap, normalScale: new THREE.Vector2(1.2, 1.2),
     roughness: .72, metalness: .26, color: tint(TH.wall, .90), envMapIntensity: .85 }));
