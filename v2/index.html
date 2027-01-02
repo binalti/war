@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021455">
+<html lang="ar" dir="rtl" data-build="202701021458">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1462,7 +1462,7 @@ const MAPS = {
     amb: [0x9fb2e4, 1.62], hemi: [0x8fa4e0, 0x3a2c58, 1.55], moon: [0xa8c0ff, 1.15],
     bounce: [[-9, 0, 0xff2f6d, 30], [9, 0, 0x7b5cff, 30], [0, -9, 0xff2f6d, 22], [0, 9, 0x7b5cff, 22]],
     rim: [0xa35bff, 2.10], dir: [0xbfc8ff, 0.62],
-    grade: [0xffe0f6, 1.22, 1.16, .44, .004], bloom: [.52, .92],
+    grade: [0xffe0f6, 1.16, 1.18, .34, .004], bloom: [.36, .74],
     sunPos: [-11, 19, -13], rimPos: [12, 8, 14],
     lamp: 0xffb0d0, tube: 0xc090d0,
     items: [
@@ -1740,22 +1740,22 @@ function buildArena(TH){
         const col = y < 1 ? TH.stripA : TH.stripB;
         /* the tube itself: a thin core that reads as a hot line, not a painted panel */
         const core = new THREE.Mesh(new THREE.BoxGeometry(H * 2 - .6, hh * 1.4, .05),
-          new THREE.MeshBasicMaterial({ color: hot(col, 3.4), toneMapped: false }));
+          new THREE.MeshBasicMaterial({ color: hot(col, 2.3), toneMapped: false }));
         core.position.set(f.x + Math.sin(f.ry) * .07, y, f.z + Math.cos(f.ry) * .07);
         core.rotation.y = f.ry; AG.add(core);
         /* colour bleeding off the tube onto the wall around it */
         const bleed = new THREE.Mesh(new THREE.PlaneGeometry(H * 2 - .6, hh * 12),
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .16,
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .11,
             blending: THREE.AdditiveBlending, depthWrite: false }));
         bleed.position.set(f.x + Math.sin(f.ry) * .03, y, f.z + Math.cos(f.ry) * .03);
         bleed.rotation.y = f.ry; AG.add(bleed);
         /* one spill light per strip so the floor and props catch the colour */
-        const spill = new THREE.PointLight(col, 42, 15, 2);
+        const spill = new THREE.PointLight(col, 26, 15, 2);
         spill.position.set(f.x + Math.sin(f.ry) * .9, y + .1, f.z + Math.cos(f.ry) * .9);
         AG.add(spill);
         /* the pool that strip throws on the floor, so each sign owns a patch of ground */
         const poolGeo = new THREE.PlaneGeometry(H * 2 - .4, 11.5);
-        const poolMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .52,
+        const poolMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .34,
           blending: THREE.AdditiveBlending, depthWrite: false });
         const pool = new THREE.Mesh(poolGeo, poolMat);
         pool.rotation.x = -Math.PI/2; pool.rotation.z = -f.ry;
