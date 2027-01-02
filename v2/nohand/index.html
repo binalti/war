@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021405">
+<html lang="ar" dir="rtl" data-build="202701021432">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -805,6 +805,90 @@ camera.rotation.order = 'YXZ';
 const vmScene = new THREE.Scene();
 const vmCam = new THREE.PerspectiveCamera(58, 1, 0.01, 6);
 
+/* ============================================================
+   post stack: bloom on the sun, the lamps and the neon, a per-map
+   colour grade, and a soft vignette. Loaded from the same three CDN
+   the game already uses; if it cannot load, the game renders as before.
+   ============================================================ */
+let composer = null, bloomPass = null, gradePass = null;
+const POST = { on: false, bloomScale: 1, grade: true, strength: .62, thresh: .85 };
+
+async function setupPost(){
+  try{
+    const [ec, rp, bp, sp, op] = await Promise.all([
+      import('three/addons/postprocessing/EffectComposer.js'),
+      import('three/addons/postprocessing/RenderPass.js'),
+      import('three/addons/postprocessing/UnrealBloomPass.js'),
+      import('three/addons/postprocessing/ShaderPass.js'),
+      import('three/addons/postprocessing/OutputPass.js')
+    ]);
+    composer = new ec.EffectComposer(renderer);
+    composer.addPass(new rp.RenderPass(scene, camera));
+    const vmPass = new rp.RenderPass(vmScene, vmCam);
+    vmPass.clear = false; vmPass.clearDepth = true;
+    composer.addPass(vmPass);
+    bloomPass = new bp.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight),
+      POST.strength, .58, POST.thresh);
+    composer.addPass(bloomPass);
+    gradePass = new sp.ShaderPass({
+      uniforms: {
+        tDiffuse: { value: null },
+        uTint: { value: new THREE.Color(0xffffff) },
+        uSat: { value: 1.06 },
+        uCon: { value: 1.06 },
+        uVig: { value: .34 },
+        uLift: { value: 0 }
+      },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: [
+        'uniform sampler2D tDiffuse; uniform vec3 uTint;',
+        'uniform float uSat, uCon, uVig, uLift; varying vec2 vUv;',
+        'void main(){',
+        '  vec4 c = texture2D(tDiffuse, vUv);',
+        '  vec3 col = c.rgb * uTint;',
+        '  col = (col - 0.5) * uCon + 0.5;',
+        '  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));',
+        '  col = mix(vec3(l), col, uSat);',
+        '  col += uLift;',
+        '  vec2 d = vUv - 0.5;',
+        '  float v = smoothstep(0.95, 0.30, length(d) * 1.42);',
+        '  col *= mix(1.0, v, uVig);',
+        '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);',
+        '}'
+      ].join('\n')
+    });
+    composer.addPass(new op.OutputPass());
+    composer.addPass(gradePass);   /* grade in display space, after tone mapping */
+    POST.on = true;
+    applyPostSize();
+    applyGrade(ARENA.TH || MAPS.steel);
+  } catch(e){ console.warn('post stack unavailable', e); }
+}
+
+function applyPostSize(){
+  if (!composer) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  composer.setPixelRatio(Math.min(renderer.getPixelRatio(), 1.5));
+  composer.setSize(w, h);
+  if (bloomPass) bloomPass.resolution.set(Math.max(2, Math.round(w * POST.bloomScale / 2)),
+                                          Math.max(2, Math.round(h * POST.bloomScale / 2)));
+}
+
+/* each map gets its own grade: warm and dusty, cold and magenta, or neutral steel */
+function applyGrade(TH){
+  if (!gradePass || !TH) return;
+  const g = TH.grade || [0xffffff, 1.06, 1.06, .34, 0];
+  gradePass.uniforms.uTint.value.setHex(g[0]);
+  gradePass.uniforms.uSat.value = g[1];
+  gradePass.uniforms.uCon.value = g[2];
+  gradePass.uniforms.uVig.value = g[3];
+  gradePass.uniforms.uLift.value = g[4] || 0;
+  if (bloomPass){
+    bloomPass.strength = TH.bloom ? TH.bloom[0] : POST.strength;
+    bloomPass.threshold = TH.bloom ? TH.bloom[1] : POST.thresh;
+  }
+}
+
 function resize(){
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
@@ -814,8 +898,12 @@ function resize(){
   const hfovHalf = 24 * Math.PI / 180;
   vmCam.fov = 2 * Math.atan(Math.tan(hfovHalf) / vmCam.aspect) * 180 / Math.PI;
   vmCam.updateProjectionMatrix();
+  applyPostSize();
 }
 window.addEventListener('resize', resize);
+
+/* bring the post stack up after the first paint so a CDN hiccup cannot block the game */
+setTimeout(() => { setupPost(); }, 60);
 
 /* ============================================================
    procedural textures
@@ -1028,6 +1116,82 @@ function sandstoneCanvas(){
   return c;
 }
 
+/* a real sky for the open maps: painted once into an equirect texture and wrapped on a
+   dome, so the desert gets a sun, a horizon haze and clouds instead of a flat colour */
+function skyCanvas(){
+  const W = 2048, H = 1024;
+  const c = cvs(W, H), x = c.getContext('2d');
+  /* equirect: canvas top = zenith, H*.5 = horizon, below that is ground haze */
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.00, '#0a3b8c');
+  g.addColorStop(0.14, '#155bb0');
+  g.addColorStop(0.28, '#2f81c9');
+  g.addColorStop(0.38, '#5fa5da');
+  g.addColorStop(0.45, '#9dc4de');
+  g.addColorStop(0.482,'#d5d9d2');
+  g.addColorStop(0.50, '#eadfc4');
+  g.addColorStop(0.52, '#d8c4a4');
+  g.addColorStop(0.60, '#c3a179');
+  g.addColorStop(0.72, '#b48f66');
+  g.addColorStop(1.00, '#a17c4e');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  /* sun: disc + halo, placed at the sun light's real elevation */
+  const sx = W * .5, sy = H * .335;
+  const halo = x.createRadialGradient(sx, sy, 8, sx, sy, 330);
+  halo.addColorStop(0, 'rgba(255,250,232,.98)');
+  halo.addColorStop(.10, 'rgba(255,238,192,.60)');
+  halo.addColorStop(.32, 'rgba(255,214,150,.18)');
+  halo.addColorStop(.66, 'rgba(255,198,132,.05)');
+  halo.addColorStop(1, 'rgba(255,190,120,0)');
+  x.fillStyle = halo; x.fillRect(0, 0, W, H);
+  const disc = x.createRadialGradient(sx, sy, 2, sx, sy, 42);
+  disc.addColorStop(0, '#fffef8'); disc.addColorStop(.55, '#fff8dd');
+  disc.addColorStop(.85, 'rgba(255,238,196,.55)'); disc.addColorStop(1, 'rgba(255,236,190,0)');
+  x.fillStyle = disc; x.beginPath(); x.arc(sx, sy, 42, 0, 6.283); x.fill();
+
+  /* cloud banks banded in the lower sky, thinning toward the zenith */
+  const band = (y0, y1, n, a0, a1, w0, w1) => {
+    for (let i = 0; i < n; i++){
+      const cy = H * (y0 + Math.pow(Math.random(), .55) * (y1 - y0));
+      const cx = Math.random() * W;
+      const rw = w0 + Math.random() * w1, rh = rw * (.16 + Math.random() * .26);
+      const a = a0 + Math.random() * (a1 - a0);
+      const cg = x.createRadialGradient(cx, cy, 2, cx, cy, rw);
+      cg.addColorStop(0, 'rgba(255,254,250,' + a.toFixed(2) + ')');
+      cg.addColorStop(.45, 'rgba(250,246,240,' + (a * .62).toFixed(2) + ')');
+      cg.addColorStop(1, 'rgba(238,234,232,0)');
+      x.save(); x.translate(cx, cy); x.scale(1, rh / rw); x.translate(-cx, -cy);
+      x.fillStyle = cg; x.beginPath(); x.arc(cx, cy, rw, 0, 6.283); x.fill(); x.restore();
+      /* soft warm underside so the banks sit in the haze */
+      if (cy > H * .43){
+        const ug = x.createRadialGradient(cx, cy + rh * .5, 2, cx, cy + rh * .5, rw * .9);
+        ug.addColorStop(0, 'rgba(228,196,158,.16)'); ug.addColorStop(1, 'rgba(228,196,158,0)');
+        x.save(); x.translate(cx, cy); x.scale(1, rh / rw); x.translate(-cx, -cy);
+        x.fillStyle = ug; x.beginPath(); x.arc(cx, cy + rh * .5, rw * .9, 0, 6.283); x.fill(); x.restore();
+      }
+    }
+  };
+  band(.30, .40, 60, .05, .16, 120, 320);    /* high thin veil */
+  band(.39, .475, 150, .12, .34, 90, 300);   /* main bank above the horizon */
+  band(.465, .50, 90, .18, .42, 140, 420);   /* stacked layer right on the horizon */
+
+  /* a few long high streaks for movement */
+  x.globalAlpha = .13; x.strokeStyle = '#ffffff'; x.lineWidth = 3;
+  for (let i = 0; i < 34; i++){
+    const y = H * (.20 + Math.random() * .26), x0 = Math.random() * W, len = 160 + Math.random() * 460;
+    x.beginPath(); x.moveTo(x0, y); x.lineTo(x0 + len, y + (Math.random() - .5) * 14); x.stroke();
+  }
+  x.globalAlpha = 1;
+  /* the dome maps larger canvas rows to higher elevation, so mirror the artwork:
+     zenith ends up at the bottom of the canvas, sun and clouds flip with it */
+  const f = cvs(W, H), fx = f.getContext('2d');
+  fx.translate(0, H); fx.scale(1, -1); fx.drawImage(c, 0, 0);
+  const t = new THREE.CanvasTexture(f);
+  t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
 function concreteCanvas(){
   const c = cvs(512,512), x = c.getContext('2d');
   x.fillStyle = '#2b3138'; x.fillRect(0,0,512,512);
@@ -1195,6 +1359,7 @@ const MAPS = {
     crate: 0xc2b08f, metal: 0x9fb0bd, barrelA: 0x6d4534, barrelB: 0x3b4d5a,
     amb: [0x9fb6c9, 1.08], hemi: [0xc8e2f6, 0x3a3a34, 1.16],
     rim: [0x8ec4f2, 1.05], dir: [0xf2f6ff, 1.68],
+    grade: [0xe8f2ff, 1.06, 1.07, .34, .006], bloom: [.60, .80],
     lamp: 0xffdcb0, tube: 0x8b8471,
     items: [
       ['crate', -9.0, -5.2, 1.6], ['crate', -10.3, -6.3, 1.15], ['crate', -9.1, -6.6, 1.3],
@@ -1209,14 +1374,15 @@ const MAPS = {
     ]
   },
   desert: {
-    name: 'الصحراء', tag: 'صحراء', noCeil: true, ceilH: 5.0,
-    lamps: [[-8,-8],[8,8],[-8,8],[8,-8],[0,0]],
-    sky: 0xc99a6a, fog: 0xd8a878, fogD: 0.017,
-    floor: 0xd9b483, floorTint: 1.0, floorTex: 'sand', wall: 0xe0c296, wallTex: 'stone', ceil: 0x2a1f14, beam: 0x3d2c1a,
-    stripA: 0xffc46b, stripB: 0xff8a3d, paint: 0xffb057,
-    crate: 0xb99a6a, metal: 0xc9b08a, barrelA: 0x8a5a34, barrelB: 0x6a5a44,
-    amb: [0xffc890, 1.06], hemi: [0xfff0d4, 0x8a6038, 1.42],
-    rim: [0xff8a3a, 1.55], dir: [0xfff6e0, 2.45],
+    name: 'الصحراء', tag: 'صحراء', noCeil: true, ceilH: 5.0, sky3d: true,
+    lamps: [],
+    sky: 0x9fbcd6, fog: 0xd6c4a8, fogD: 0.0075,
+    floor: 0xe0cba8, floorTint: 1.0, floorTex: 'sand', wall: 0xa2855e, wallTex: 'stone', ceil: 0x2a1f14, beam: 0x3d2c1a,
+    stripA: 0xffc46b, stripB: 0xff8a3d, paint: 0xe8c9a0,
+    crate: 0x8f7350, metal: 0x9a9284, barrelA: 0x7a5c42, barrelB: 0x6b6052,
+    amb: [0xffd8b0, 0.86], hemi: [0xfff6e8, 0x7a6248, 1.06],
+    rim: [0xff9c58, 1.35], dir: [0xfff6e0, 2.35],
+    grade: [0xfffdf8, 1.02, 1.18, .34, .002], bloom: [.16, 1.60],
     sunPos: [-18, 11, 7], rimPos: [12, 6, -12],
     lamp: 0xffcf95, tube: 0xd8c090,
     items: [
@@ -1241,6 +1407,7 @@ const MAPS = {
     crate: 0x8a6f9a, metal: 0x9a8fb0, barrelA: 0x6a3a5a, barrelB: 0x3a2a5a,
     amb: [0x9a80c0, 0.82], hemi: [0xff4a9a, 0x0e0818, 0.95],
     rim: [0xa35bff, 1.80], dir: [0xc8d8ff, 0.98],
+    grade: [0xffd8f2, 1.22, 1.14, .42, .004], bloom: [.85, .62],
     sunPos: [-10, 20, -14], rimPos: [12, 8, 14],
     lamp: 0xffb0d0, tube: 0xc090d0,
     items: [
@@ -1286,12 +1453,91 @@ function applyMap(id){
   SURFACE = key === 'desert' ? 'sand' : (key === 'neon' ? 'metal' : 'concrete');
   try { store.set('warmap', key); } catch(e){}
   try { applyQuality(qualityMode); } catch(e){}
+  try { applyGrade(TH); } catch(e){}
 }
 
 function buildArena(TH){
   TH = TH || MAPS.steel;
   AG = new THREE.Group(); scene.add(AG);
   const H = ARENA.half, CEIL = TH.ceilH || ARENA.ceilH;
+
+  /* ---------- open sky ---------- */
+  if (TH.sky3d){
+    /* sky dome coloured by view direction: no texture mapping to get wrong.
+       vertical gradient + sun disc and glow on the real light direction + cloud bands */
+    const R = 98;
+    const sv = new THREE.Vector3().fromArray(TH.sunPos || [-14, 22, 12]).normalize();
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, depthTest: false,
+      uniforms: {
+        uSun: { value: sv },
+        uZen: { value: new THREE.Color(0x12479c) },
+        uMid: { value: new THREE.Color(0x4687c6) },
+        uHor: { value: new THREE.Color(0xe4d0a8) },
+        uGnd: { value: new THREE.Color(0xb08a5c) },
+        uSunCol: { value: new THREE.Color(0xfff3d2) },
+        uExpo: { value: 0.86 }
+      },
+      vertexShader: [
+        'varying vec3 vW;',
+        'void main(){',
+        '  vW = (modelMatrix * vec4(position, 1.0)).xyz;',
+        '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform vec3 uSun, uZen, uMid, uHor, uGnd, uSunCol;',
+        'uniform float uExpo;',
+        'varying vec3 vW;',
+        'void main(){',
+        '  vec3 d = normalize(vW - cameraPosition);',
+        '  float h = d.y;',
+        '  vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.30, h));',
+        '  col = mix(col, uZen, smoothstep(0.26, 0.92, h));',
+        '  col = mix(uGnd, col, smoothstep(-0.16, 0.015, h));',
+        '  float sd = max(dot(d, uSun), 0.0);',
+        
+        '  col += uSunCol * pow(sd, 190.0) * 0.34;',
+        '  col += uSunCol * pow(sd, 24.0) * 0.05;',
+        '  float a = atan(d.z, d.x);',
+        '  float n = sin(a * 2.3 + 1.1) * 0.55 + sin(a * 5.1 + 2.4) * 0.30 + sin(a * 9.7 + 0.3) * 0.15;',
+        '  n = n * 0.5 + 0.5;',
+        '  float band = smoothstep(0.015, 0.080, h) * (1.0 - smoothstep(0.16, 0.42, h));',
+        '  float cl = smoothstep(0.30, 0.64, n) * band;',
+        '  vec3 cloudCol = mix(vec3(0.98, 0.94, 0.90), vec3(1.0, 0.99, 0.98), smoothstep(0.0, 0.30, h));',
+        '  col = mix(col, cloudCol, cl * 0.95);',
+        '  float n2 = sin(a * 3.7 + 0.6) * 0.6 + sin(a * 7.3 + 1.9) * 0.4;',
+        '  float band2 = smoothstep(0.26, 0.36, h) * (1.0 - smoothstep(0.44, 0.62, h));',
+        '  col = mix(col, cloudCol, smoothstep(0.42, 0.80, n2 * 0.5 + 0.5) * band2 * 0.45);',
+        '  gl_FragColor = vec4(col * uExpo, 1.0);',
+        '}'
+      ].join('\n')
+    });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 26), skyMat);
+    dome.renderOrder = -1000;
+    dome.frustumCulled = false;
+    dome.position.y = -2;
+    AG.add(dome);
+    ARENA.sky = dome; ARENA.skyR = R;
+    /* the sun itself: a small additive disc with a hard edge, so it reads as a sun
+       and not a lamp bloom. It rides the sky dome in syncSky(). */
+    const sc = cvs(128, 128), sx2 = sc.getContext('2d');
+    const sg = sx2.createRadialGradient(64, 64, 2, 64, 64, 64);
+    sg.addColorStop(0.00, 'rgba(255,255,252,1)');
+    sg.addColorStop(0.42, 'rgba(255,252,238,1)');
+    sg.addColorStop(0.52, 'rgba(255,244,214,.55)');
+    sg.addColorStop(0.72, 'rgba(255,232,190,.14)');
+    sg.addColorStop(1.00, 'rgba(255,226,180,0)');
+    sx2.fillStyle = sg; sx2.beginPath(); sx2.arc(64, 64, 64, 0, 6.283); sx2.fill();
+    const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace;
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, blending: THREE.AdditiveBlending,
+      depthWrite: false, depthTest: false, transparent: true, fog: false }));
+    spr.scale.setScalar(7.0);
+    spr.renderOrder = -999;
+    spr.frustumCulled = false;
+    AG.add(spr);
+    ARENA.sunSprite = spr; ARENA.sunDir = sv.clone();
+  }
 
   /* ---------- floor ---------- */
   ARENA.textured = [];
@@ -3856,11 +4102,17 @@ function loop(){
     if (G.paused) banner(true, 'الوقت واقف');
   }
 
-  renderer.render(scene, camera);
-  renderer.autoClear = false;
-  renderer.clearDepth();
-  renderer.render(vmScene, vmCam);
-  renderer.autoClear = true;
+  if (composer){
+    syncSky();
+    composer.render();
+  } else {
+    syncSky();
+    renderer.render(scene, camera);
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(vmScene, vmCam);
+    renderer.autoClear = true;
+  }
 }
 
 /* ============================================================
@@ -4107,6 +4359,22 @@ function applyQuality(mode){
   camera.far = c.far; camera.updateProjectionMatrix();
   applyFog();
   try { store.set('warq', String(qualityMode)); } catch(e){}
+}
+/* keep the sky dome under the camera and inside the far plane on every tier:
+   the low tier pulls far in to 68, which used to cut the dome away entirely */
+function syncSky(){
+  const d = ARENA.sky; if (!d) return;
+  const far = camera.far || 100;
+  const k = (far * .78) / (ARENA.skyR || 98);
+  if (d.userData._k !== k){ d.userData._k = k; d.scale.setScalar(k); }
+  d.position.set(camera.position.x, camera.position.y - 2 * k, camera.position.z);
+  const sp = ARENA.sunSprite;
+  if (sp && ARENA.sunDir){
+    const r = (ARENA.skyR || 98) * k * 0.86;
+    sp.position.set(camera.position.x + ARENA.sunDir.x * r,
+                    camera.position.y - 2 * k + ARENA.sunDir.y * r,
+                    camera.position.z + ARENA.sunDir.z * r);
+  }
 }
 let syncAcc = 0;
 /* frame-rate watch: first frames of the session probe the real device, then it keeps
