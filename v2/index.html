@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021245">
+<html lang="ar" dir="rtl" data-build="202701021305">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1882,6 +1882,77 @@ function limb(a, b, w, h, mat){
   return m;
 }
 
+/* ---- one-piece hand geometry -------------------------------------------------
+   The hand has to read as a single continuous form, so it is not assembled from
+   separate primitives: the palm is lofted from stacked cross sections and each
+   finger is a smooth tapered tube that STARTS INSIDE the palm, and the whole lot
+   is merged into one BufferGeometry with one material. No gaps, no seams. */
+function _handTri(out, a, b, c){ out.push(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2]); }
+function _ringPts(cx, cy, cz, U, V, rx, ry, n){
+  const pts = [];
+  for (let i = 0; i < n; i++){
+    const th = i / n * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);
+    pts.push([cx + U[0]*c*rx + V[0]*s*ry,
+              cy + U[1]*c*rx + V[1]*s*ry,
+              cz + U[2]*c*rx + V[2]*s*ry]);
+  }
+  return pts;
+}
+function _stitchRings(out, A, B){
+  const n = A.length;
+  for (let i = 0; i < n; i++){
+    const j = (i + 1) % n;
+    _handTri(out, A[i], B[i], B[j]);
+    _handTri(out, A[i], B[j], A[j]);
+  }
+}
+function _capRing(out, R, centre){
+  const n = R.length;
+  for (let i = 0; i < n; i++){
+    const j = (i + 1) % n;
+    _handTri(out, R[i], centre, R[j]);
+  }
+}
+/* lofted body: sections are {x,y,z,w,d} rings in the x-z plane stacked along y */
+function handPalm(out, sections, n){
+  let prev = null, first = null;
+  for (const S of sections){
+    const R = _ringPts(S.x, S.y, S.z, [1,0,0], [0,0,1], S.w * .5, S.d * .5, n);
+    if (prev) _stitchRings(out, prev, R); else first = R;
+    prev = R;
+  }
+  const A = sections[0], B = sections[sections.length-1];
+  _capRing(out, first, [A.x, A.y, A.z]);
+  _capRing(out, prev, [B.x, B.y, B.z]);
+}
+/* smooth tapered tube along a curve, first point buried inside the palm */
+function handTube(out, ctrl, radii, n, sx, sy, segs){
+  const curve = new THREE.CatmullRomCurve3(ctrl.map(p => new THREE.Vector3(p[0], p[1], p[2])), false, 'catmullrom', .35);
+  let prev = null, lastRing = null;
+  for (let i = 0; i <= segs; i++){
+    const t = i / segs;
+    const P = curve.getPointAt(t), T = curve.getTangentAt(t).normalize();
+    const R = Math.abs(T.x) > .9 ? new THREE.Vector3(0,1,0) : new THREE.Vector3(1,0,0);
+    const U = new THREE.Vector3().crossVectors(T, R).normalize();
+    const V = new THREE.Vector3().crossVectors(T, U).normalize();
+    const k = t * (radii.length - 1), i0 = Math.floor(k), f = k - i0;
+    const r = radii[Math.min(i0, radii.length-1)] * (1 - f) + radii[Math.min(i0+1, radii.length-1)] * f;
+    const ring = _ringPts(P.x, P.y, P.z, U.toArray(), V.toArray(), r * sx, r * sy, n);
+    if (prev) _stitchRings(out, prev, ring);
+    prev = ring; lastRing = ring;
+    if (i === 0) _capRing(out, ring, [P.x, P.y, P.z]);
+  }
+  _capRing(out, lastRing, [curve.getPointAt(1).x, curve.getPointAt(1).y, curve.getPointAt(1).z]);
+}
+function handMesh(out, mat){
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out), 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
 /* ============================================================
    pistol (shared by the view model and the opponent)
    barrel points to -Z, origin at the frame
@@ -2091,77 +2162,102 @@ function applyWeaponVisual(){
 vmRig.add(vmGun);
 const vmSlide = vmGun.userData.slide;
 
-/* Shooting hand. Frame of reference is the pistol grip: it occupies x +-0.0135,
-   y -0.005..-0.077, z 0.022..0.069, leaning back 0.20 rad. The first-person camera looks
-   almost straight at the near face of that grip (x = -0.0135), so the hand is posed the way
-   the camera can read it: the back of the hand sits at the REAR of the grip (z 0.052..0.072)
-   and the four fingers run forward across the near face (z 0.052 down to 0.012), curling
-   round the front strap with their tips reaching past the far edge. Flat segments only: a
-   chain of capsules reads as a stack of beads at this size. */
+/* Shooting hand, one continuous mesh. Reference frame is the pistol grip: it occupies
+   x +-0.0135, y -0.005..-0.077, z 0.022..0.069, leaning back 0.20 rad, and the camera
+   looks at its near face (x = -0.0135). The palm is lofted from stacked sections that
+   widen at the knuckles and taper into the wrist; every finger is a smooth tapered tube
+   that begins inside the palm and curls round the front strap. All of it is merged into
+   a single BufferGeometry, so there are no seams or floating pieces to catch the light. */
 const rightHand = new THREE.Group();
 const GRIP_TILT = -.20;
 const HN = MAT.vmGlove, HH = MAT.vmGloveHi, HD = MAT.vmGloveDark;
-
-/* --- back of the hand: widest across the knuckles, tapering back to the wrist --- */
-rightHand.add(limb([-.0180, -.0030, .0630], [-.0175, -.0300, .0650], .0130, .0165, HN));
-rightHand.add(limb([-.0175, -.0300, .0645], [-.0165, -.0480, .0610], .0122, .0150, HN));
-rightHand.add(limb([-.0165, -.0480, .0610], [-.0150, -.0640, .0570], .0105, .0130, HN));
-/* tendon ridges, raised on the near face of the hand */
-for (let i = 0; i < 4; i++){
-  const y = -.0080 - i * .0138;
-  rightHand.add(limb([-.0245, y, .0650], [-.0240, y - .0015, .0530], .0018, .0044, HH));
+{
+  const P = [];
+  handPalm(P, [
+    { y: -.0760, x: -.0158, z: .0460, w: .0115, d: .0180 },
+    { y: -.0640, x: -.0168, z: .0480, w: .0128, d: .0225 },
+    { y: -.0500, x: -.0180, z: .0500, w: .0142, d: .0272 },
+    { y: -.0340, x: -.0190, z: .0520, w: .0158, d: .0312 },
+    { y: -.0180, x: -.0200, z: .0525, w: .0152, d: .0340 },
+    { y: -.0040, x: -.0197, z: .0520, w: .0150, d: .0330 }
+  ], 14);
+  /* four fingers: different lengths, thicknesses and curl */
+  const FINGERS = [
+    { y: -.0110, w: 1.00, curl: .0090, tip: .0090 },
+    { y: -.0255, w: 1.06, curl: .0095, tip: .0098 },
+    { y: -.0400, w: .98, curl: .0090, tip: .0086 },
+    { y: -.0540, w: .86, curl: .0082, tip: .0072 }
+  ];
+  for (const F of FINGERS){
+    const y0 = F.y, w = F.w;
+    handTube(P, [
+      [-.0240, y0, .0500],
+      [-.0272, y0 - .0012, .0375],
+      [-.0258, y0 - .0032, .0255],
+      [-.0170, y0 - .0052, .0182],
+      [-.0030, y0 - .0068, .0158],
+      [ F.tip,  y0 - .0080, .0168]
+    ], [.0056*w, .0058*w, .0055*w, .0050*w, .0044*w, .0034*w], 8, 1.15, .80, 16);
+  }
+  /* thumb: out of the palm, along the near side of the frame, angled up */
+  handTube(P, [
+    [-.0178, -.0130, .0480],
+    [-.0200, -.0020, .0360],
+    [-.0182, .0070, .0220],
+    [-.0130, .0125, .0085]
+  ], [.0058, .0058, .0050, .0038], 8, 1.10, .85, 12);
+  /* tendon ridges, buried in the back of the palm */
+  for (let i = 0; i < 4; i++){
+    const y = -.0095 - i * .0140;
+    handTube(P, [[-.0285, y, .0500], [-.0292, y - .0020, .0400], [-.0285, y - .0040, .0300]],
+      [.0020, .0018, .0014], 6, 1.0, 1.0, 8);
+  }
+  rightHand.add(handMesh(P, HN));
 }
-/* knuckle ridge across the back of the hand */
-rightHand.add(limb([-.0242, -.0050, .0685], [-.0242, -.0590, .0685], .0042, .0062, HH));
-
-/* --- four fingers: three flat segments each, different lengths and curl, tips reaching
-       past the far edge of the grip so the hand reads as wrapping it --- */
-const FINGERS = [
-  { y: -.0110, z: .0545, l1: .0150, l2: .0130, l3: .0120, w: .0084, drop: .0055, x2: .0060, x3: .0110 },
-  { y: -.0255, z: .0525, l1: .0160, l2: .0140, l3: .0130, w: .0088, drop: .0060, x2: .0065, x3: .0120 },
-  { y: -.0400, z: .0500, l1: .0150, l2: .0130, l3: .0115, w: .0082, drop: .0055, x2: .0060, x3: .0110 },
-  { y: -.0540, z: .0470, l1: .0120, l2: .0105, l3: .0090, w: .0072, drop: .0048, x2: .0050, x3: .0090 }
-];
-for (const F of FINGERS){
-  const y0 = F.y, z0 = F.z, t = F.w;
-  const A = [-.0255, y0, z0 - .0010];
-  const B = [-.0262, y0 - F.drop * .30, z0 - F.l1];
-  const C = [-.0205, y0 - F.drop * .62, z0 - F.l1 - F.l2];
-  const D = [ F.x3, y0 - F.drop * .92, z0 - F.l1 - F.l2 - F.l3];
-  rightHand.add(limb(A, B, t * .68, t, HN));        /* proximal, across the near face */
-  rightHand.add(limb(B, C, t * .62, t * .94, HN));   /* middle, turning the corner */
-  rightHand.add(limb(C, D, t * .54, t * .86, HN));   /* distal, round the front strap */
-  /* joints: slight bulges on the outside of the bend, not balls */
-  rightHand.add(bx(t * .30, t * .92, t * .50, HH, A[0] - t * .26, A[1] + .0006, A[2] - .0012, GRIP_TILT));
-  rightHand.add(bx(t * .28, t * .86, t * .46, HH, B[0] - t * .26, B[1] + .0004, B[2] - .0006, GRIP_TILT));
-  rightHand.add(bx(t * .26, t * .80, t * .42, HH, C[0] - t * .22, C[1] + .0002, C[2] - .0004, GRIP_TILT));
-  /* crease between this finger and the next, on the back of the hand */
-  rightHand.add(limb([-.0285, y0 - t * .54, z0 - .0030], [-.0290, y0 - t * .56, z0 - F.l1 - .0020], .0014, .0022, HD));
-}
-
-/* --- thumb: laid along the near side of the frame above the trigger, angled up --- */
-rightHand.add(limb([-.0225, -.0100, .0600], [-.0205, .0015, .0400], .0070, .0084, HN));
-rightHand.add(limb([-.0205, .0015, .0400], [-.0158, .0100, .0190], .0060, .0074, HN));
-rightHand.add(bx(.0032, .0062, .0092, HH, -.0210, .0020, .0400, .30));       /* thumb joint */
-rightHand.add(bx(.0018, .0044, .0062, HH, -.0182, .0086, .0225, .40));       /* nail edge */
+/* nail edge on the thumb */
+rightHand.add(bx(.0016, .0042, .0060, HH, -.0180, .0104, .0170, .40));
 /* wrist, cuff band, then one short thick forearm running down and to the right, off frame */
-rightHand.add(limb([-.0165, -.0620, .0585], [-.0100, -.0980, .0330], .0130, .0150, HN));
-rightHand.add(bx(.044, .020, .044, HD, -.0090, -.1060, .0290, GRIP_TILT));
-rightHand.add(bx(.046, .006, .046, HH, -.0090, -.0965, .0290, GRIP_TILT));
-rightHand.add(seg([-.0070, -.1180, .0250], [.0350, -.2480, -.0480], .0205, MAT.sleeve));
-rightHand.position.set(.0005, .004, .0005);
-rightHand.scale.setScalar(1.10);
+rightHand.add(bx(.036, .018, .038, HD, -.0090, -.0930, .0290, GRIP_TILT));
+rightHand.add(bx(.038, .005, .040, HH, -.0090, -.0845, .0290, GRIP_TILT));
+rightHand.add(seg([-.0070, -.1080, .0250], [.0520, -.3050, -.0620], .0135, MAT.sleeve));
+/* yaw the hand about the knuckle line so the fingers sweep across the near face of the
+   grip instead of hiding behind the back of the hand from the camera's angle */
+{
+  const TH = 0.0, PX = -.0195, PZ = .052, OX = -.0062, OZ = .0118;
+  const c = Math.cos(TH), sn = Math.sin(TH);
+  const dx = OX - PX, dz = OZ - PZ;
+  rightHand.rotation.y = TH;
+  rightHand.position.set(PX + dx * c + dz * sn, .004, PZ - dx * sn + dz * c);
+}
+rightHand.scale.setScalar(1.22);
 vmRig.add(rightHand);
 
-/* Support hand: only its far side is ever seen, so it is a thumb and a knuckle mass, with
+/* Support hand: only its far side is ever seen, so it is one lofted mass with a thumb,
    no finger column. Two hands flanking the grip read as the gun floating between them. */
 const leftHand = new THREE.Group();
-leftHand.add(limb([.0215, -.0150, .0580], [.0190, .0000, .0410], .0070, .0084, HN));
-leftHand.add(limb([.0190, .0000, .0410], [.0130, .0080, .0200], .0060, .0074, HN));
-leftHand.add(bx(.0028, .0054, .0082, HH, .0195, .0008, .0410, .30));
-leftHand.add(limb([.0200, -.0310, .0560], [.0185, -.0490, .0520], .0112, .0200, HN));
-leftHand.add(limb([.0185, -.0490, .0520], [.0200, -.0860, .0300], .0122, .0140, HN));
-leftHand.add(bx(.040, .018, .040, HD, .0210, -.0940, .0270, GRIP_TILT));
+{
+  const Q = [];
+  handPalm(Q, [
+    { y: -.0800, x: .0200, z: .0500, w: .0110, d: .0170 },
+    { y: -.0640, x: .0195, z: .0520, w: .0122, d: .0210 },
+    { y: -.0480, x: .0185, z: .0545, w: .0135, d: .0260 },
+    { y: -.0300, x: .0180, z: .0570, w: .0150, d: .0300 },
+    { y: -.0120, x: .0185, z: .0570, w: .0155, d: .0310 }
+  ], 12);
+  handTube(Q, [
+    [.0180, -.0160, .0530],
+    [.0205, -.0050, .0420],
+    [.0190, .0040, .0280],
+    [.0135, .0100, .0150]
+  ], [.0058, .0058, .0050, .0038], 8, 1.10, .85, 12);
+  for (let i = 0; i < 3; i++){
+    const y = -.0140 - i * .0130;
+    handTube(Q, [[.0255, y, .0550], [.0262, y - .0020, .0450], [.0255, y - .0040, .0350]],
+      [.0020, .0018, .0014], 6, 1.0, 1.0, 8);
+  }
+  leftHand.add(handMesh(Q, HN));
+}
+leftHand.add(seg([.0200, -.0900, .0400], [.0230, -.1500, .0000], .0190, MAT.sleeve));
 leftHand.position.set(0, 0, 0);
 leftHand.scale.setScalar(1.06);
 vmRig.add(leftHand);
@@ -2805,7 +2901,7 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.070, -.082, -.428),
+  hip: new THREE.Vector3(.062, -.072, -.426),
   ads: new THREE.Vector3(.0, -.066, -.345),
   scale: .84, rotX: -.05, rotY: .34, rotZ: -.10
 };
@@ -3396,6 +3492,9 @@ function updateViewModel(dt){
     reloadDip = Math.sin(p * Math.PI) * 1;
   }
   vmRig.rotation.x = VM_BASE.rotX + kick * .16 + Math.sin(performance.now()/2400) * .006 + reloadDip * .85;
+  /* from the hip the support hand only ever reads as a second dark mass beside the grip,
+     which makes the gun look like it floats between two hands: show it only when aiming */
+  leftHand.visible = adsT > .15;
   vmRig.rotation.y = VM_BASE.rotY * (1 - adsT) + Math.sin(performance.now()/3100) * .008 - reloadDip * .35;
   vmRig.rotation.z = VM_BASE.rotZ + kick * .05 + reloadDip * .55;
   vmRig.position.y -= reloadDip * .10;
