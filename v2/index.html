@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021150">
+<html lang="ar" dir="rtl" data-build="202701021200">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -337,6 +337,9 @@ window.addEventListener('unhandledrejection', e => { try { window.__errs.push('r
    audio (synthesised, no assets)
    ============================================================ */
 let actx = null, muted = false, noiseBuf = null, masterGain = null, limiter = null;
+/* the page's audio only runs while the game is actually in front of him: one switch for the
+   whole graph, so a backgrounded tab, a locked phone or a hidden window is silent */
+let audioPaused = false, musicAllowed = false;
 const SET = { vol: .8, sens: 1, music: true };
 function loadSettings(){
   try {
@@ -348,6 +351,7 @@ function loadSettings(){
 }
 function saveSettings(){ try { store.set('war_set', JSON.stringify(SET)); } catch(e){} }
 function audio(){
+  if (audioPaused) return null;      /* nothing is built or resumed while the page is not in front */
   if (!actx){
     try {
       actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -369,9 +373,10 @@ function audio(){
 function setVolume(v){ SET.vol = clamp(v, 0, 1); saveSettings(); if (masterGain) masterGain.gain.value = SET.vol; }
 
 /* menu music: a slow soft pad, synthesised, only in the menus */
-let musicTimer = null;
+let musicTimer = null, musicKick = null;
+const musicNodes = [];
 function musicStep(){
-  if (!SET.music || muted) return;
+  if (!SET.music || muted || audioPaused) return;
   const a = audio(); if (!a) return;
   const root = [220, 246.9, 293.7, 329.6][Math.floor(Math.random()*4)];
   [1, 1.5, 2].forEach((m, i) => {
@@ -382,15 +387,54 @@ function musicStep(){
     g.gain.linearRampToValueAtTime(.05 / (i + 1), a.currentTime + .9);
     g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + 3.4);
     o.connect(g).connect(masterGain || a.destination);
+    o.onended = () => { const i = musicNodes.indexOf(o); if (i >= 0) musicNodes.splice(i, 1); };
+    musicNodes.push(o);
     o.start(); o.stop(a.currentTime + 3.5);
   });
 }
+/* music is for the lobby only, and never after a match: once the match ends or he comes back
+   to the lobby, the menu stays quiet instead of humming behind a screen he is not playing */
+function maybeStartMenuMusic(){
+  if (!musicAllowed || !SET.music || muted || audioPaused) return;
+  if (G.running || G.over || G.started) return;
+  if (document.hidden) return;
+  musicStart();
+}
 function musicStart(){
   if (musicTimer) return;
-  musicTimer = setInterval(() => { if (!G.running) musicStep(); }, 3200);
-  setTimeout(() => { if (!G.running) musicStep(); }, 600);
+  musicTimer = setInterval(() => { if (!G.running && !audioPaused) musicStep(); }, 3200);
+  clearTimeout(musicKick);
+  musicKick = setTimeout(() => { musicKick = null; if (!G.running && !audioPaused) musicStep(); }, 600);
 }
-function musicStop(){ clearInterval(musicTimer); musicTimer = null; }
+function musicStop(){
+  clearInterval(musicTimer); musicTimer = null;
+  clearTimeout(musicKick); musicKick = null;
+  /* cut the notes already ringing, so a suspended context cannot resume on a stuck chord */
+  for (const o of musicNodes){ try { o.onended = null; o.stop(0); } catch(e){} }
+  musicNodes.length = 0;
+}
+
+/* ---- page lifecycle: silence the whole graph the moment the game is not in front ---- */
+function audioSuspend(){
+  audioPaused = true;
+  musicStop();
+  if (actx && actx.state === 'running'){ try { actx.suspend(); } catch(e){} }
+}
+function audioResume(){
+  if (!audioPaused) return;
+  audioPaused = false;
+  if (actx && actx.state === 'suspended'){ try { actx.resume(); } catch(e){} }
+  maybeStartMenuMusic();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) audioSuspend(); else audioResume(); });
+window.addEventListener('blur', () => audioSuspend());
+window.addEventListener('focus', () => audioResume());
+window.addEventListener('pagehide', () => audioSuspend());
+window.addEventListener('pageshow', e => { if (e.persisted) audioResume(); });
+window.addEventListener('beforeunload', () => audioSuspend());
+document.addEventListener('freeze', () => audioSuspend());
+document.addEventListener('resume', () => audioResume());
+if (document.hidden) audioSuspend();
 function uiClick(){ tone(660, .045, .07, 'triangle'); }
 function noise(){
   const a = audio(); if (!a) return null;
@@ -2768,6 +2812,8 @@ function feed(text){
 }
 function showScreen(id){
   for (const s of ['startScreen','joinScreen','lobbyScreen','endScreen','setScreen']) $(s).classList.toggle('hide', s !== id);
+  /* a screen that is not the game is silent: no menu pad keeps running behind it */
+  if (id === 'startScreen' || id === 'endScreen'){ musicStop(); musicAllowed = false; }
 }
 function hudOn(on){ $('hud').classList.toggle('on', !!on); }
 
@@ -2983,6 +3029,7 @@ function startMatch(dur, at){
   G.remain = G.dur * 1000;
   showScreen('');
   musicStop();
+  musicAllowed = false;
   hudOn(true);
   updateHud();
   updateAmmoHud();
@@ -3015,8 +3062,9 @@ function endMatch(){
   $('endNameMe').textContent = G.myName;
   $('endNameThem').textContent = G.otherName || 'الخصم';
   showScreen('endScreen');
+  musicStop();
   sfx.end();
-  if (SET.music) musicStart();
+  musicAllowed = false;
 }
 
 function hurtFeedback(){
@@ -3689,8 +3737,7 @@ $('loader').style.display = 'none';
 
 loadSettings();
 document.addEventListener('pointerdown', () => {
-  audio();
-  if (!G.running) musicStart();
+  if (!audioPaused){ audio(); musicAllowed = true; maybeStartMenuMusic(); }
 }, { once: true });
 document.addEventListener('click', e => {
   const b = e.target && e.target.closest && e.target.closest('button');
@@ -3825,6 +3872,9 @@ window.WAR = {
   quality: () => quality, qualityMode: () => qualityMode, autoTier: () => autoTier,
   device: DEVICE, tiers: QTIERS, setQuality: applyQuality,
   fps: () => G.fps,
+  audioState: () => ({ paused: audioPaused, state: actx ? actx.state : 'none', music: !!musicTimer,
+    kick: !!musicKick, nodes: musicNodes.length, allowed: musicAllowed, musicOn: SET.music }),
+  audioResume, audioSuspend,
   G, P, REMOTE, input, ARENA, scene, camera, fx, renderer,
   opp: { holder: glbHolder, bones: glbBones, aim: AIM, get ready(){ return glbReady; }, pose: poseOppArms, gun: () => glbGun },
   vm: { rig: vmRig, gun: vmGun, cam: vmCam, flash: vmFlash, base: VM_BASE, mat: MAT, hands: [rightHand, leftHand], vmScene },
