@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021512">
+<html lang="ar" dir="rtl" data-build="202701021532">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -2939,7 +2939,14 @@ new GLTFLoader().load(GLB_URL, (g) => {
         m.metalness = .10;
         if (m.map){ m.map.anisotropy = 8; m.map.needsUpdate = true; }
         if (!m.normalMap){ m.normalMap = CLOTH_N; m.normalScale = new THREE.Vector2(.95, .95); }
-        if (m.color) m.color.setHex(0xd8d2c4);        // light tint: keeps the uniform's own colours while staying bright
+        /* a soldier, not a mannequin: the uniform takes a field tone instead of a wash of white,
+           and the cloth stays matte so the light sits on the folds rather than on the whole body */
+        if (m.color){
+          const body = /body/i.test(o.name || m.name || '');
+          m.color.setHex(body ? 0xc6c0ae : 0x39434f);
+          m.roughness = body ? .90 : .60;
+          m.metalness = body ? .03 : .30;
+        }
         if (o.name && /visor/i.test(o.name)){
           m.color.setHex(0x2a3340);
           m.emissive = new THREE.Color(0x2f6f8a);
@@ -2996,6 +3003,21 @@ function dressCharacter(){
     b.attach(mesh);
     return mesh;
   };
+  /* a real helmet shell: a dome that covers the whole head, so the pale scalp and the band
+     across it are gone and the head reads as a soldier's head from any angle */
+  const helmMat = new THREE.MeshStandardMaterial({ color: 0x3a4136, roughness: .86, metalness: .12, envMapIntensity: .75 });
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(.128, 20, 14, 0, Math.PI * 2, 0, Math.PI * .58), helmMat);
+  helm.scale.set(1.0, .96, 1.08);
+  put('mixamorigHead', helm, 0, .062, -.004);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.132, .134, .022, 20), helmMat);
+  put('mixamorigHead', brim, 0, .030, -.004);
+  /* shoulder caps: the arms stop reading as tubes coming out of the torso */
+  const pad = new THREE.MeshStandardMaterial({ color: 0x343a30, roughness: .88, metalness: .10, envMapIntensity: .7 });
+  for (const side of ['Right', 'Left']){
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(.098, 16, 12, 0, Math.PI * 2, 0, Math.PI * .62), pad);
+    cap.scale.set(1.0, .82, 1.0);
+    put('mixamorig' + side + 'Arm', cap, side === 'Right' ? -.012 : .012, .012, 0);
+  }
   /* night-vision pod on the front of the helmet */
   const pod = new THREE.Mesh(new THREE.BoxGeometry(.075, .055, .070), dark);
   put('mixamorigHead', pod, 0, .085, -.115);
@@ -3021,6 +3043,14 @@ function dressCharacter(){
     put('mixamorig'+side+'Foot', boot, 0, .012, -.048);
   }
 
+  /* a dim fill that travels with him: gives the body form at night without washing it pale,
+     so he is a readable dark soldier instead of a flat silhouette */
+  if (!oppChar.userData.fill){
+    const fill = new THREE.PointLight(0xa8c0e0, 2.0, 3.2, 2);
+    fill.position.set(.35, 1.35, .55);
+    oppChar.add(fill);
+    oppChar.userData.fill = fill;
+  }
   /* short radio antenna behind the right shoulder */
   const ant = new THREE.Mesh(new THREE.CylinderGeometry(.006, .009, .26, 6), dark);
   put('mixamorigSpine2', ant, .17, .18, .13);
