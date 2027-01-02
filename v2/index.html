@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020500">
+<html lang="ar" dir="rtl" data-build="202701020510">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1481,6 +1481,15 @@ function makePistol(){
   g.add(bx(.019, .009, .009, MAT.gunDark, 0, CY + SH/2 + .006, .028));        // rear sight
   g.add(bx(.0035, .0035, .002, MAT.gunMetal, -.006, CY + SH/2 + .009, .027)); // rear dots
   g.add(bx(.0035, .0035, .002, MAT.gunMetal, .006, CY + SH/2 + .009, .027));
+  /* optic plate + red dot on the top rear of the slide: breaks up the flat pale top face */
+  g.add(bx(.019, .004, .030, MAT.gunDark, 0, CY + SH/2 + .002, .012));
+  g.add(bx(.0155, .012, .022, MAT.gunDark, 0, CY + SH/2 + .009, .012));
+  const dotLens = new THREE.Mesh(new THREE.CylinderGeometry(.0055, .0055, .002, 14),
+    new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0x661410, emissiveIntensity: .25, metalness: .3, roughness: .35 }));
+  dotLens.rotation.x = Math.PI/2; dotLens.position.set(0, CY + SH/2 + .0155, .002); g.add(dotLens);
+  /* raised top rib segments so the top face has ridges instead of one flat plane */
+  for (let i = 0; i < 5; i++)
+    g.add(bx(.012, .0025, .006, MAT.gunDark, 0, CY + SH/2 + .0015, -.036 - i * .017));
 
   /* ---- detail on the near flank (-X), the side the camera looks at ---- */
   g.add(bx(.0025, .008, .034, MAT.gunDark, -SW/2 - .0008, CY - .004, -.014));   // slide stop lever
@@ -2265,7 +2274,7 @@ function fire(){
 const VM_BASE = {
   hip: new THREE.Vector3(.040, -.040, -.360),
   ads: new THREE.Vector3(.0, -.058, -.315),
-  scale: .80, rotX: -.02, rotY: .30, rotZ: -.03
+  scale: .80, rotX: -.02, rotY: .30, rotZ: -.12
 };
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
