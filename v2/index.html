@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020360">
+<html lang="ar" dir="rtl" data-build="202701020420">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1374,11 +1374,13 @@ LEATHER_BUMP.repeat.set(3, 3);
 METAL_BUMP.repeat.set(2, 2);
 
 const MAT = {
-  gunMetal: new THREE.MeshStandardMaterial({ color: 0x4b535d, metalness: .78, roughness: .26, envMapIntensity: 1.7, bumpMap: METAL_BUMP, bumpScale: .0022, normalMap: METAL_N, normalScale: new THREE.Vector2(.55, .55) }),
-  gunDark:  new THREE.MeshStandardMaterial({ color: 0x262b31, metalness: .55, roughness: .40, envMapIntensity: 1.1 }),
-  gunPoly:  new THREE.MeshStandardMaterial({ color: 0x4a4034, metalness: .25, roughness: .62, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .003, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.7, .7) }),
-  glove:    new THREE.MeshStandardMaterial({ color: 0x413931, metalness: .05, roughness: .88, envMapIntensity: .55, bumpMap: LEATHER_BUMP, bumpScale: .006, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
-  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x4e453a, metalness: .06, roughness: .80, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .005, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.9, .9) }),
+  gunMetal: new THREE.MeshStandardMaterial({ color: 0x7c8794, metalness: .84, roughness: .24, envMapIntensity: 1.7, bumpMap: METAL_BUMP, bumpScale: .0022, normalMap: METAL_N, normalScale: new THREE.Vector2(.55, .55) }),
+  gunDark:  new THREE.MeshStandardMaterial({ color: 0x1a1e23, metalness: .62, roughness: .34, envMapIntensity: 1.1 }),
+  gunSer:   new THREE.MeshStandardMaterial({ color: 0x59636e, metalness: .8, roughness: .3 }),
+  gripDark: new THREE.MeshStandardMaterial({ color: 0x352b20, metalness: .12, roughness: .78, bumpMap: LEATHER_BUMP, bumpScale: .0028 }),
+  gunPoly:  new THREE.MeshStandardMaterial({ color: 0x544534, metalness: .28, roughness: .58, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .003, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.7, .7) }),
+  glove:    new THREE.MeshStandardMaterial({ color: 0x5c4e3f, metalness: .05, roughness: .86, envMapIntensity: .55, bumpMap: LEATHER_BUMP, bumpScale: .006, normalMap: LEATHER_N, normalScale: new THREE.Vector2(1.0, 1.0) }),
+  gloveHi:  new THREE.MeshStandardMaterial({ color: 0x6e5d49, metalness: .06, roughness: .78, envMapIntensity: .6, bumpMap: LEATHER_BUMP, bumpScale: .005, normalMap: LEATHER_N, normalScale: new THREE.Vector2(.9, .9) }),
   gloveDark:new THREE.MeshStandardMaterial({ color: 0x2a241d, metalness: .05, roughness: .92, envMapIntensity: .4, bumpMap: LEATHER_BUMP, bumpScale: .004 }),
   skin:     new THREE.MeshStandardMaterial({ color: 0x9a6a4c, metalness: 0, roughness: .78 }),
   hair:     new THREE.MeshStandardMaterial({ color: 0x14100e, metalness: 0, roughness: .95 }),
@@ -1456,16 +1458,18 @@ function makePistol(){
   /* ---- slide ---- */
   const slide = bar(SW, SH, SL, .0045, .0014, MAT.gunMetal, 0, CY, -.048);
   g.add(slide);
-  // top bevel
-  g.add(bx(SW * .58, .005, SL * .99, MAT.gunDark, 0, CY + SH/2 + .001, -.048));
+  // top rib running the length of the slide, and a squared rear sight block
+  g.add(bx(SW * .52, .006, SL * .96, MAT.gunMetal, 0, CY + SH/2 + .002, -.048));
+  g.add(bx(SW * .30, .003, SL * .96, MAT.gunDark, 0, CY + SH/2 + .0055, -.048));
+  g.add(bx(.024, .011, .014, MAT.gunDark, 0, CY + SH/2 + .008, .026));
   // rear cocking serrations
   for (let i = 0; i < 6; i++)
-    g.add(bx(SW + .0012, SH * .58, .0030, MAT.gunDark, 0, CY, .026 + i * .0056));
+    g.add(bx(SW + .0010, SH * .58, .0026, MAT.gunSer, 0, CY, .026 + i * .0056));
   // front serrations
   for (let i = 0; i < 3; i++)
-    g.add(bx(SW + .0012, SH * .46, .0026, MAT.gunDark, 0, CY, -.112 + i * .0056));
+    g.add(bx(SW + .0010, SH * .46, .0024, MAT.gunSer, 0, CY, -.112 + i * .0056));
   // ejection port (right side)
-  g.add(bx(.002, .015, .040, MAT.gunDark, SW/2 + .0008, CY + .004, -.028));
+  g.add(bx(.002, .015, .040, MAT.gunPoly, SW/2 + .0008, CY + .004, -.028));
   // muzzle + compensator
   g.add(bx(.030, .028, .030, MAT.gunMetal, 0, CY, -.146));
   for (let i = 0; i < 2; i++)
@@ -1494,9 +1498,9 @@ function makePistol(){
 
   /* ---- grip ---- */
   g.add(bar(.027, .082, .049, .007, .0016, MAT.gunPoly, 0, -.036, .043, -.20));
-  g.add(bx(.0295, .058, .036, MAT.gunDark, 0, -.035, .043, -.20));   // grip panels
-  g.add(bx(.024, .074, .010, MAT.gunDark, 0, -.038, .064, -.20));    // backstrap
-  g.add(bx(.031, .011, .056, MAT.gunDark, 0, -.081, .061, -.20));    // magwell flare
+  g.add(bx(.0295, .058, .036, MAT.gripDark, 0, -.035, .043, -.20));   // grip panels
+  g.add(bx(.024, .074, .010, MAT.gripDark, 0, -.038, .064, -.20));    // backstrap
+  g.add(bx(.031, .011, .056, MAT.gripDark, 0, -.081, .061, -.20));    // magwell flare
   g.add(bx(.026, .008, .040, MAT.gunMetal, 0, -.088, .064, -.20));   // magazine base plate
   // stippling dots on the panels
   for (let i = 0; i < 14; i++){
@@ -1522,11 +1526,11 @@ const vmRig = new THREE.Group();
 vmRig.scale.setScalar(.62);
 vmRoot.add(vmRig);
 vmScene.add(vmRoot);
-vmScene.add(new THREE.AmbientLight(0xa8bccd, .85));
+vmScene.add(new THREE.AmbientLight(0xa8bccd, 1.0));
 const vmKey = new THREE.DirectionalLight(0xfff2e2, 1.8);
 vmKey.position.set(-.9, 1.2, 1.1); vmScene.add(vmKey);
-const vmFill = new THREE.DirectionalLight(0x8fc0ea, .7);
-vmFill.position.set(1.5, -.4, .6); vmScene.add(vmFill);
+const vmFill = new THREE.DirectionalLight(0x8fc0ea, 1.15);
+vmFill.position.set(1.4, .5, .7); vmScene.add(vmFill);
 const vmRim = new THREE.DirectionalLight(0xffc98a, .9);
 vmRim.position.set(.3, .1, -1.3); vmScene.add(vmRim);
 const vmFlashLight = new THREE.PointLight(0xffcf8a, 0, 2.2, 2);
@@ -1580,6 +1584,12 @@ for (let i = 0; i < 3; i++){
   const y = -.0280 - i * .0165;
   rightHand.add(seg([-.0335, y, .052], [-.0310, y - .002, .014], .0024, MAT.gloveDark));
 }
+// four fingers wrapping the front strap: separate rounded segments, so the fist reads as a hand
+for (let i = 0; i < 4; i++){
+  const y = -.0125 - i * .0165, z = .020 - i * .0022;
+  rightHand.add(seg([-.0350, y, z + .020], [-.0356, y - .004, z - .012], .0078 - i * .0006, MAT.glove));
+  rightHand.add(seg([-.0356, y - .004, z - .012], [-.0240, y - .008, z - .030], .0066 - i * .0005, MAT.gloveHi));
+}
 // thumb laid along the frame's left side
 rightHand.add(seg([-.0300, -.006, .048], [-.0265, .001, .014], .0080, MAT.glove));
 rightHand.add(seg([-.0265, .001, .014], [-.0180, .007, -.008], .0070, MAT.glove));
@@ -1587,8 +1597,14 @@ rightHand.add(seg([-.0265, .001, .014], [-.0180, .007, -.008], .0070, MAT.glove)
 rightHand.add(seg([-.0195, -.052, .050], [-.0300, -.132, .102], .0210, MAT.glove));
 rightHand.add(bx(.038, .012, .042, MAT.gloveDark, -.0300, -.134, .104, -.20));    // strap
 rightHand.add(seg([-.0305, -.138, .106], [-.0470, -.235, .190], .0250, MAT.sleeve));
-rightHand.position.set(.003, -.024, .010);
-rightHand.scale.setScalar(.80);
+// knuckle ridges across the back of the hand and a cuff band at the wrist
+for (let i = 0; i < 3; i++){
+  const y = -.0205 - i * .0125;
+  rightHand.add(seg([-.0345, y, .058], [-.0345, y - .001, .038], .0038, MAT.gloveHi));
+}
+rightHand.add(seg([-.0285, -.070, .052], [-.0290, -.070, .026], .0055, MAT.gloveDark));
+rightHand.position.set(.006, -.030, .014);
+rightHand.scale.setScalar(.92);
 vmRig.add(rightHand);
 
 /* support hand stays behind the pistol, only the cuff shows */
@@ -2217,9 +2233,9 @@ function fire(){
 }
 
 const VM_BASE = {
-  hip: new THREE.Vector3(.034, -.088, -.330),
+  hip: new THREE.Vector3(.040, -.074, -.330),
   ads: new THREE.Vector3(.0, -.058, -.315),
-  scale: .90, rotX: -.02, rotY: .115, rotZ: -.02
+  scale: .90, rotX: -.02, rotY: .24, rotZ: -.03
 };
 let vmKick = 0, vmSlideT = 0, flashTimer = 0, vmRecoilRot = 0, recoilPitch = 0;
 function startReload(){
