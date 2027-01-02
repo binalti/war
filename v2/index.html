@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021458">
+<html lang="ar" dir="rtl" data-build="202701021512">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -572,14 +572,22 @@ const sfx = {
     tone(130, .13, .05, 'sine', 58, p, .80);
     setTimeout(()=>burst(.40, .035, 500, .4, -p * .5, .60), 110);
   },
+  /* the map answers a short sound too: sand swallows it, the alley slaps it back, the hall rings */
+  room(dur, gain, pan){
+    if (muted) return;
+    const c = ({ desert: [.20, .040, 620], neon: [.28, .060, 1250], steel: [.50, .065, 780] })[G.map] || [.3, .05, 900];
+    burst(c[0] * dur, c[1] * gain, c[2], .5, pan || 0, .12);
+  },
   hit(){
     if (muted) return;
     tone(1450, .045, .17, 'square', 1150, 0, .12);
     setTimeout(()=>tone(980, .05, .13, 'square', 860, 0, .12), 42);
+    this.room(.8, .9);
   },
   kill(){
     if (muted) return;
     [880, 1170, 1560].forEach((f, i)=>setTimeout(()=>tone(f, .13, .13, 'triangle', 0, 0, .35), i * 70));
+    this.room(1.4, 1.1);
   },
   hurt(){
     if (muted) return;
@@ -603,7 +611,15 @@ const sfx = {
   },
   beep(){ tone(760, .1, .12, 'sine', 0, 0, .12); },
   go(){ tone(1180, .24, .15, 'sine', 0, 0, .20); tone(590, .22, .09, 'triangle', 0, 0, .20); },
-  end(){ [523, 659, 784, 1046].forEach((f, i)=>setTimeout(()=>tone(f, .32, .12, 'sine', 0, 0, .30), i * 140)); },
+  /* the end of a match sounds like the result, not one neutral chime */
+  end(){
+    if (muted) return;
+    const mine = killsMine(), theirs = killsTheirs();
+    if (mine > theirs){ [523, 659, 784, 1046].forEach((f, i)=>setTimeout(()=>tone(f, .34, .13, 'sine', 0, 0, .30), i * 140)); }
+    else if (mine < theirs){ [415, 349, 262, 196].forEach((f, i)=>setTimeout(()=>tone(f, .40, .13, 'sine', 0, 0, .28), i * 165)); }
+    else { [523, 392, 523].forEach((f, i)=>setTimeout(()=>tone(f, .30, .11, 'triangle', 0, 0, .26), i * 180)); }
+    this.room(2.2, 1.2);
+  },
   /* boots on the floor: concrete, metal grating or sand, depending on the map */
   step(kind, vol){
     if (muted) return;
