@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020280">
+<html lang="ar" dir="rtl" data-build="202701020305">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -416,6 +416,8 @@ const sfx = {
     burst(.09, .34, 2600, .8);
     tone(160, .09, .22, 'square', 60);
     setTimeout(()=>burst(.14, .12, 900, .6), 12);
+    setTimeout(()=>burst(.30, .055, 520, .5), 40);      /* room tail */
+    setTimeout(()=>burst(.42, .022, 300, .4), 120);
   },
   distant(){ burst(.08, .10, 1200, .8); },
   hit(){ tone(1250, .05, .13, 'square'); setTimeout(()=>tone(900, .05, .1, 'square'), 45); },
@@ -425,7 +427,23 @@ const sfx = {
   empty(){ tone(180,.05,.1,'square'); },
   beep(){ tone(760,.1,.12,'sine'); },
   go(){ tone(1180,.22,.14,'sine'); },
-  end(){ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.3,.12), i*140)); }
+  end(){ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.3,.12), i*140)); },
+  /* boots on the floor: concrete, metal grating or sand, depending on the map */
+  step(kind, vol){
+    if (muted) return;
+    const v = vol === undefined ? .085 : vol;
+    if (v <= .004) return;
+    if (kind === 'sand'){ burst(.11, v * 1.15, 620, .7); }
+    else if (kind === 'metal'){ burst(.055, v, 2800, 1.3); tone(230, .05, v * .5, 'triangle', 170); }
+    else { burst(.07, v, 1150, .9); tone(140, .045, v * .55, 'sine', 85); }
+  },
+  /* a round into concrete or steel: short crack plus a ricochet tick */
+  impact(){
+    if (muted) return;
+    burst(.045, .13, 4200, 2.2);
+    tone(1900, .07, .07, 'square', 700);
+    setTimeout(()=>burst(.09, .05, 900, .8), 18);
+  }
 };
 
 /* ============================================================
@@ -942,6 +960,7 @@ const MAPS = {
   }
 };
 const MAP_IDS = Object.keys(MAPS);
+let SURFACE = 'concrete';   /* footstep surface for the current map */
 
 function disposeArena(){
   if (!AG) return;
@@ -967,6 +986,7 @@ function applyMap(id){
   buildArena(TH);
   scene.background = new THREE.Color(TH.sky);
   G.map = key;
+  SURFACE = key === 'desert' ? 'sand' : (key === 'neon' ? 'metal' : 'concrete');
   try { store.set('warmap', key); } catch(e){}
   try { applyQuality(qualityMode); } catch(e){}
 }
@@ -1658,7 +1678,7 @@ scene.add(oppChar);
 const glbHolder = new THREE.Group();
 oppChar.add(glbHolder);
 const glbBones = {};
-let glbMixer = null, glbReady = false, glbAct = {}, glbGun = null, glbMix = 0;
+let glbMixer = null, glbReady = false, glbAct = {}, glbGun = null, glbMix = 0, oppStepAcc = 0;
 const GLB_URL = new URLSearchParams(location.search).get('glb') || 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Soldier.glb';
 new GLTFLoader().load(GLB_URL, (g) => {
   const root = g.scene;
@@ -2133,6 +2153,7 @@ function fire(){
     tracer(muzzleWorld, wallPoint);
     sparks(wallPoint, 8, wallNormal);
     decal(wallPoint, wallNormal);
+    sfx.impact();
   }
   netSend({ t:'fire', x: +P.pos.x.toFixed(2), z: +P.pos.z.toFixed(2), a: +P.yaw.toFixed(2) });
 }
@@ -2657,6 +2678,7 @@ function updateMenuCamera(dt){
   camera.lookAt(0, 1.0, 0);
 }
 
+let stepAcc = 0;
 function updatePlayer(dt){
   if (!G.started){ updateMenuCamera(dt); return; }
   const { mx, my } = readInput();
@@ -2676,6 +2698,11 @@ function updatePlayer(dt){
   if (step > 0) slideMove(P.pos, dir.x * step, dir.z * step);
 
   walkPhase += dt * (speed * 1.9 + .6);
+  if (speed > .6){
+    stepAcc += dt * speed;
+    const stride = sprinting ? 2.0 : 1.55;
+    if (stepAcc >= stride){ stepAcc = 0; sfx.step(SURFACE, sprinting ? .105 : .075); }
+  } else stepAcc = 0;
   const bobAmt = (speed / 5.9) * (sprinting ? .045 : .028);
   const bobY = Math.sin(walkPhase * 2) * bobAmt;
   const roll = Math.sin(walkPhase) * (speed / 5.9) * .012;
@@ -2818,6 +2845,15 @@ function updateRemote(dt){
   if (glbReady){
     // real rigged model: blend idle/walk/run from the remote speed
     const spd = REMOTE.alive ? (REMOTE.speed || 0) : 0;
+    if (spd > .6){
+      oppStepAcc += dt * spd;
+      if (oppStepAcc >= (spd > 4 ? 2.0 : 1.55)){
+        oppStepAcc = 0;
+        const dx2 = REMOTE.pos.x - P.pos.x, dz2 = REMOTE.pos.z - P.pos.z;
+        const dist2 = Math.hypot(dx2, dz2);
+        sfx.step(SURFACE, Math.max(0, .10 * (1 - dist2 / 16)));
+      }
+    } else oppStepAcc = 0;
     const runW = clamp((spd - 2.2) / 2.4, 0, 1);
     const walkW = clamp(spd / 2.6, 0, 1) * (1 - runW);
     const idleW = clamp(1 - spd / 1.2, 0, 1);
