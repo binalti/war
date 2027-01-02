@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020650">
+<html lang="ar" dir="rtl" data-build="202701020660">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1342,6 +1342,42 @@ function buildArena(TH){
       blade.rotation.y = ry; blade.rotation.x = -.35; AG.add(blade);
     }
   }
+  /* ---------- steel hall: overhead bridge crane with a hanging hook ---------- */
+  if (TH === MAPS.steel){
+    const cy = CEIL - .78, cz = 4.6, span = H*2 - 1.2;
+    const craneDark = new THREE.MeshStandardMaterial({ color: 0x333c46, roughness: .55, metalness: .75 });
+    const craneYel  = new THREE.MeshStandardMaterial({ color: 0xb98a2a, roughness: .62, metalness: .45 });
+    /* runway beams along both side walls */
+    for (const sx of [-1, 1]){
+      const run = new THREE.Mesh(new THREE.BoxGeometry(.30, .34, H*2 - 1.2), craneDark);
+      run.position.set(sx * (H - .35), cy, 0); AG.add(run);
+    }
+    /* the bridge, spanning the hall */
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(span, .40, .34), craneYel);
+    bridge.position.set(0, cy, cz); bridge.castShadow = true; AG.add(bridge);
+    const btop = new THREE.Mesh(new THREE.BoxGeometry(span, .06, .46), craneDark);
+    btop.position.set(0, cy + .23, cz); AG.add(btop);
+    for (const sx of [-1, 1]){
+      const truck = new THREE.Mesh(new THREE.BoxGeometry(.8, .55, .9), craneDark);
+      truck.position.set(sx * (H - .55), cy, cz); AG.add(truck);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, .12, 10), craneYel);
+      wheel.rotation.z = Math.PI/2; wheel.position.set(sx * (H - .35), cy + .12, cz + .3); AG.add(wheel);
+    }
+    /* trolley and the hook hanging under it */
+    const trolley = new THREE.Mesh(new THREE.BoxGeometry(.9, .42, .8), craneDark);
+    trolley.position.set(3.2, cy - .30, cz); AG.add(trolley);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, .7, 12), craneYel);
+    drum.rotation.z = Math.PI/2; drum.position.set(3.2, cy - .12, cz); AG.add(drum);
+    for (const off of [-.12, .12]){
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, 2.0, 6), craneDark);
+      cable.position.set(3.2 + off, cy - 1.4, cz); AG.add(cable);
+    }
+    const block = new THREE.Mesh(new THREE.BoxGeometry(.44, .40, .30), craneYel);
+    block.position.set(3.2, cy - 2.5, cz); block.castShadow = true; AG.add(block);
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(.17, .045, 8, 14, Math.PI * 1.5), craneDark);
+    hook.position.set(3.2, cy - 2.86, cz); hook.rotation.y = Math.PI/2; AG.add(hook);
+  }
+
   /* ---------- neon hall: a lit sign gantry hung from the ceiling ---------- */
   if (TH === MAPS.neon){
     const gy = CEIL - .55, gz = 0, span = H*2 - .9;
