@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021135">
+<html lang="ar" dir="rtl" data-build="202701021150">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1285,7 +1285,10 @@ function buildArena(TH){
   };
   const addCrate = (x,z,s) => {
     const ry = rand(-.25,.25);
-    boxMesh(s, s, s, crateMat, x, s/2, z, ry);
+    const body = new THREE.Mesh(barGeo(s, s, s, Math.min(.05, s * .04), Math.min(.022, s * .016)), crateMat);
+    body.position.set(x, s/2, z); body.rotation.y = ry;
+    body.castShadow = true; body.receiveShadow = true;
+    AG.add(body); ARENA.solids.push(body); ARENA.meshes.push(body);
     addCollider({ type:'box', x, z, w: s*1.04, d: s*1.04 });
     /* steel corner posts and two banding straps, so a crate is not a plain cube */
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; AG.add(g);
@@ -1293,6 +1296,13 @@ function buildArena(TH){
     for (const sx of [-1, 1]) for (const sz of [-1, 1]){
       const p = new THREE.Mesh(new THREE.BoxGeometry(post, s * 1.015, post), darkMetal);
       p.position.set(sx * inset, s/2, sz * inset); p.castShadow = true; p.receiveShadow = true; g.add(p);
+    }
+    /* a raised frame around the lid, so the top is a panel in a frame, not a flat square */
+    for (const [ox, oz, w2, d2] of [[0, -1, s * 1.02, post * .9], [0, 1, s * 1.02, post * .9],
+                                    [-1, 0, post * .9, s * 1.02], [1, 0, post * .9, s * 1.02]]){
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(w2, post * .8, d2), darkMetal);
+      rail.position.set(ox * (s/2 - post * .45), s - post * .35, oz * (s/2 - post * .45));
+      rail.castShadow = true; g.add(rail);
     }
     for (const yy of [.12, .88]){
       for (const sz of [-1, 1]){
@@ -1347,6 +1357,10 @@ function buildArena(TH){
       const rib = new THREE.Mesh(new THREE.CylinderGeometry(r*1.045, r*1.045, .075, 24), darkMetal);
       rib.position.set(x, h*yy, z); rib.castShadow = true; AG.add(rib);
     }
+    const rimTop = new THREE.Mesh(new THREE.TorusGeometry(r * .995, .026, 6, 22), darkMetal);
+    rimTop.rotation.x = Math.PI/2; rimTop.position.set(x, h - .028, z); rimTop.castShadow = true; AG.add(rimTop);
+    const rimBot = new THREE.Mesh(new THREE.TorusGeometry(r * .995, .024, 6, 22), darkMetal);
+    rimBot.rotation.x = Math.PI/2; rimBot.position.set(x, .028, z); rimBot.castShadow = true; AG.add(rimBot);
     const lid = new THREE.Mesh(new THREE.CylinderGeometry(r*.97, r*.97, .045, 24), darkMetal);
     lid.position.set(x, h + .012, z); AG.add(lid);
     const bung = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, .05, 10), darkMetal);
@@ -1360,9 +1374,11 @@ function buildArena(TH){
     const rows = 3, cols = Math.max(2, Math.round(w / .55));
     for (let r=0;r<rows;r++){
       for (let c=0;c<cols;c++){
-        const b = new THREE.Mesh(new THREE.CapsuleGeometry(.15, .3, 3, 8), bagMat);
-        b.rotation.z = Math.PI/2; b.rotation.y = rand(-.12,.12);
-        b.position.set(-w/2 + .28 + c*(w/cols) + (r%2?.12:0), .18 + r*.3, rand(-.05,.05));
+        const rr = .125 + Math.random() * .045;
+        const b = new THREE.Mesh(new THREE.CapsuleGeometry(rr, .26 + Math.random() * .12, 4, 10), bagMat);
+        b.rotation.z = Math.PI/2 + rand(-.10,.10); b.rotation.y = rand(-.22,.22); b.rotation.x = rand(-.08,.08);
+        b.scale.set(1, .82 + Math.random() * .3, 1);
+        b.position.set(-w/2 + .28 + c*(w/cols) + (r%2?.12:0), .16 + r*.28, rand(-.06,.06));
         b.castShadow = true; b.receiveShadow = true;
         g.add(b);
       }
@@ -1758,6 +1774,8 @@ const MAT = {
     roughnessMap: METAL_ROUGH, envMapIntensity: 2.1, clearcoat: .8, clearcoatRoughness: .18,
     bumpMap: METAL_BUMP, bumpScale: .0022, normalMap: METAL_N, normalScale: new THREE.Vector2(.55, .55) }),
   gunDark:  new THREE.MeshStandardMaterial({ color: 0x1a1e23, metalness: .62, roughness: .34, envMapIntensity: 1.1 }),
+  gunEdge:  new THREE.MeshStandardMaterial({ color: 0xd6e0ea, metalness: .95, roughness: .12,
+    envMapIntensity: 2.3, emissive: 0x161c24, emissiveIntensity: .5 }),
   gunSer:   new THREE.MeshPhysicalMaterial({ color: 0x5b656f, metalness: .82, roughness: .30,
     roughnessMap: METAL_ROUGH, clearcoat: .5, clearcoatRoughness: .26, envMapIntensity: 1.6 }),
   gripDark: new THREE.MeshStandardMaterial({ color: 0x2a2119, metalness: .12, roughness: .78, bumpMap: LEATHER_BUMP, bumpScale: .0028 }),
@@ -1841,6 +1859,13 @@ function makePistol(){
   /* ---- slide ---- */
   const slide = bar(SW, SH, SL, .0045, .0014, MAT.gunMetal, 0, CY, -.048);
   g.add(slide);
+  /* a hard bright line along both top bevels, full length: the read that survives distance */
+  for (const sx of [-1, 1])
+    g.add(bx(.0030, .0030, SL * .99, MAT.gunEdge, sx * (SW/2 - .0030), CY + SH/2 + .0004, -.048));
+  /* the joint between slide and frame: a proud dark lip with a bright top, so the slide
+     reads as its own moving part instead of merging into the frame */
+  g.add(bx(SW + .0034, .0034, SL * .99, MAT.gunDark, 0, CY - SH/2 + .0006, -.048));
+  g.add(bx(SW + .0040, .0014, SL * .99, MAT.gunEdge, 0, CY - SH/2 + .0026, -.048));
   // top rib running the length of the slide, and a squared rear sight block
   g.add(bx(SW * .52, .006, SL * .96, MAT.gunMetal, 0, CY + SH/2 + .002, -.048));
   g.add(bx(SW * .30, .003, SL * .96, MAT.gunDark, 0, CY + SH/2 + .0055, -.048));
@@ -1851,8 +1876,20 @@ function makePistol(){
   // front serrations
   for (let i = 0; i < 3; i++)
     g.add(bx(SW + .0010, SH * .46, .0024, MAT.gunSer, 0, CY, -.112 + i * .0056));
-  // ejection port (right side)
-  g.add(bx(.002, .015, .040, MAT.gunPoly, SW/2 + .0008, CY + .004, -.028));
+  // ejection port: a recess cut into the slide with a bright rim around it
+  g.add(bx(.0040, .018, .048, MAT.gunDark, SW/2 - .0012, CY + .005, -.030));
+  g.add(bx(.0012, .018, .048, MAT.gunEdge, SW/2 + .0012, CY + .005, -.030));
+  g.add(bx(.0050, .0022, .048, MAT.gunEdge, SW/2 - .0012, CY + .0142, -.030));
+  g.add(bx(.0050, .0022, .048, MAT.gunEdge, SW/2 - .0012, CY - .0042, -.030));
+  g.add(bx(.0050, .018, .0022, MAT.gunEdge, SW/2 - .0012, CY + .005, -.0545));
+  g.add(bx(.0050, .018, .0022, MAT.gunEdge, SW/2 - .0012, CY + .005, -.0055));
+  /* the near flank gets the same port: that is the side the player looks at all match */
+  g.add(bx(.0040, .018, .048, MAT.gunDark, -SW/2 + .0012, CY + .005, -.030));
+  g.add(bx(.0012, .019, .050, MAT.gunEdge, -SW/2 - .0014, CY + .005, -.030));
+  g.add(bx(.0050, .0024, .050, MAT.gunEdge, -SW/2 + .0012, CY + .0144, -.030));
+  g.add(bx(.0050, .0024, .050, MAT.gunEdge, -SW/2 + .0012, CY - .0044, -.030));
+  g.add(bx(.0050, .019, .0024, MAT.gunEdge, -SW/2 + .0012, CY + .005, -.0550));
+  g.add(bx(.0050, .019, .0024, MAT.gunEdge, -SW/2 + .0012, CY + .005, -.0050));
   // muzzle + compensator
   g.add(bx(.030, .028, .030, MAT.gunMetal, 0, CY, -.146));
   for (let i = 0; i < 2; i++)
@@ -1860,8 +1897,10 @@ function makePistol(){
   const bore = new THREE.Mesh(new THREE.CylinderGeometry(.0072, .0072, .012, 12), MAT.gunDark);
   bore.rotation.x = Math.PI/2; bore.position.set(0, CY, -.162); g.add(bore);
   // sights
-  g.add(bx(.0045, .009, .007, MAT.gunDark, 0, CY + SH/2 + .006, -.124));      // front blade
-  g.add(bx(.019, .009, .009, MAT.gunDark, 0, CY + SH/2 + .006, .028));        // rear sight
+  g.add(bx(.0058, .015, .008, MAT.gunDark, 0, CY + SH/2 + .0095, -.126));     // front post
+  g.add(bx(.0036, .0032, .0036, MAT.gunEdge, 0, CY + SH/2 + .0175, -.126));   // front dot
+  g.add(bx(.022, .014, .011, MAT.gunDark, 0, CY + SH/2 + .010, .029));        // rear sight block
+  g.add(bx(.024, .0022, .013, MAT.gunEdge, 0, CY + SH/2 + .0172, .029));      // rear sight top edge
   g.add(bx(.0035, .0035, .002, MAT.gunMetal, -.006, CY + SH/2 + .009, .027)); // rear dots
   g.add(bx(.0035, .0035, .002, MAT.gunMetal, .006, CY + SH/2 + .009, .027));
   /* optic plate + red dot on the top rear of the slide: breaks up the flat pale top face */
@@ -1894,11 +1933,12 @@ function makePistol(){
   for (let i = 0; i < 3; i++)                                   // accessory rail slots
     g.add(bx(.0275, .004, .006, MAT.gunDark, 0, .008, -.072 - i * .017));
   // trigger guard: an open loop, so daylight shows through it
-  g.add(bx(.022, .007, .054, MAT.gunPoly, 0, -.0205, -.024));   // bottom strap
-  g.add(bx(.022, .030, .007, MAT.gunPoly, 0, -.008, -.049));    // front post
-  g.add(bx(.022, .014, .007, MAT.gunPoly, 0, -.016, .001));     // rear post
+  g.add(bx(.024, .011, .056, MAT.gunPoly, 0, -.0225, -.024));   // bottom strap
+  g.add(bx(.024, .032, .010, MAT.gunPoly, 0, -.008, -.050));    // front post
+  g.add(bx(.024, .016, .010, MAT.gunPoly, 0, -.016, .001));     // rear post
+  g.add(bx(.025, .0022, .058, MAT.gunEdge, 0, -.0285, -.024));  // guard underside highlight
   // trigger blade
-  g.add(bx(.006, .019, .006, MAT.gunDark, 0, .001, -.021, .22));
+  g.add(bx(.009, .022, .008, MAT.gunDark, 0, .001, -.021, .22));
   // takedown / slide stop details
   g.add(bx(SW + .002, .007, .016, MAT.gunMetal, 0, .026, -.006));
   g.add(bx(.004, .010, .010, MAT.gunMetal, SW/2 + .001, .026, .012));
@@ -1908,7 +1948,8 @@ function makePistol(){
   g.add(bx(.0295, .058, .036, MAT.gripDark, 0, -.035, .043, -.20));   // grip panels
   g.add(bx(.024, .074, .010, MAT.gripDark, 0, -.038, .064, -.20));    // backstrap
   g.add(bx(.031, .011, .056, MAT.gripDark, 0, -.081, .061, -.20));    // magwell flare
-  g.add(bx(.026, .008, .040, MAT.gunMetal, 0, -.088, .064, -.20));   // magazine base plate
+  g.add(bx(.034, .014, .046, MAT.gunMetal, 0, -.090, .064, -.20));   // magazine base plate
+  g.add(bx(.036, .0030, .048, MAT.gunEdge, 0, -.0975, .064, -.20));  // bright lip under it
   // stippling dots on the panels
   for (let i = 0; i < 14; i++){
     const t = i / 14;
