@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020320">
+<html lang="ar" dir="rtl" data-build="202701020330">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -3243,6 +3243,12 @@ function applyQuality(mode){
   LAMP_LIGHTS.forEach((l, i) => { l.visible = i < c.lamps; l.intensity = i < c.lamps ? 30 : 0; });
   if (ARENA.dust) ARENA.dust.visible = c.dust;
   if (typeof oppRim !== 'undefined' && oppRim) oppRim.visible = c.rim;
+  /* without reflections the view model goes black, so lift its own lights on the weak tier */
+  if (typeof vmKey !== 'undefined' && vmKey){
+    vmKey.intensity = quality >= 2 ? 2.7 : 1.8;
+    vmFill.intensity = quality >= 2 ? 1.15 : .7;
+    vmRim.intensity = quality >= 2 ? 1.2 : .9;
+  }
   const envTex = (c.env && typeof ENV_TEX !== 'undefined' && ENV_TEX) ? ENV_TEX : null;
   scene.environment = envTex;
   if (typeof vmScene !== 'undefined' && vmScene) vmScene.environment = envTex;
