@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701021555">
+<html lang="ar" dir="rtl" data-build="202701021600">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -942,6 +942,11 @@ function applyPostSize(){
 /* each map gets its own grade: warm and dusty, cold and magenta, or neutral steel */
 function applyGrade(TH){
   if (!gradePass || !TH) return;
+  /* a map can opt out of the whole post stack: steel ships with no grade and no bloom */
+  const off = TH.post === false;
+  gradePass.enabled = !off;
+  if (bloomPass) bloomPass.enabled = !off;
+  if (off) return;
   const g = TH.grade || [0xffffff, 1.06, 1.06, .34, 0];
   gradePass.uniforms.uTint.value.setHex(g[0]);
   gradePass.uniforms.uSat.value = g[1];
@@ -1417,15 +1422,13 @@ const LAMP_LIGHTS = [];
    ============================================================ */
 const MAPS = {
   steel: {
-    name: 'المصنع الليلي', tag: 'ليل',
-    sky: 0x05070a, fog: 0x070c14, fogD: 0.014,
-    floor: 0x7e8fa4, floorRough: .44, floorMetal: .30, floorEnv: 1.15, wall: 0x6f8095, ceil: 0x0b0f14, beam: 0x1e252c,
-    lamp: 0xff7a10, lampPow: 13, lampReach: 7.5,
+    name: 'المصنع الليلي', tag: 'ليل', post: false,
+    sky: 0x05070a, fog: 0x0a1018, fogD: 0.009,
+    floor: 0xc3cfd9, wall: 0xb9c6d2, ceil: 0x171d23, beam: 0x2b343d,
     stripA: 0xffab45, stripB: 0x49cfe0, paint: 0xe0a23c,
     crate: 0xc2b08f, metal: 0x9fb0bd, barrelA: 0x6d4534, barrelB: 0x3b4d5a,
-    amb: [0x8fb4e8, 0.52], hemi: [0xa8c8ee, 0x1e242c, 0.70],
+    amb: [0x9fb6c9, 1.08], hemi: [0xc8e2f6, 0x3a3a34, 1.16],
     rim: [0x8ec4f2, 1.05], dir: [0xf2f6ff, 1.68],
-    grade: [0xb9d2ff, 0.88, 1.34, .28, .004], bloom: [.34, .50],
     lamp: 0xffdcb0, tube: 0x8b8471,
     items: [
       ['crate', -9.0, -5.2, 1.6], ['crate', -10.3, -6.3, 1.15], ['crate', -9.1, -6.6, 1.3],
@@ -4358,7 +4361,10 @@ function loop(){
     if (G.paused) banner(true, 'الوقت واقف');
   }
 
-  if (composer){
+  /* a map with post:false renders straight to the canvas, exactly like the pre-grade builds:
+     the composer's output pass tone maps a second time and milks the blacks out */
+  const usePost = composer && !(ARENA.TH && ARENA.TH.post === false);
+  if (usePost){
     syncSky();
     composer.render();
   } else {
