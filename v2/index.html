@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020550">
+<html lang="ar" dir="rtl" data-build="202701020600">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -336,7 +336,7 @@ window.addEventListener('unhandledrejection', e => { try { window.__errs.push('r
 /* ============================================================
    audio (synthesised, no assets)
    ============================================================ */
-let actx = null, muted = false, noiseBuf = null, masterGain = null;
+let actx = null, muted = false, noiseBuf = null, masterGain = null, limiter = null;
 const SET = { vol: .8, sens: 1, music: true };
 function loadSettings(){
   try {
@@ -353,7 +353,13 @@ function audio(){
       actx = new (window.AudioContext || window.webkitAudioContext)();
       masterGain = actx.createGain();
       masterGain.gain.value = SET.vol;
-      masterGain.connect(actx.destination);
+      /* keep stacked gunfire and the room tail from clipping the master */
+      try {
+        limiter = actx.createDynamicsCompressor();
+        limiter.threshold.value = -9; limiter.knee.value = 6; limiter.ratio.value = 12;
+        limiter.attack.value = .003; limiter.release.value = .18;
+        masterGain.connect(limiter).connect(actx.destination);
+      } catch(e){ masterGain.connect(actx.destination); }
     } catch(e){}
   }
   if (actx && actx.state === 'suspended') actx.resume();
@@ -395,57 +401,141 @@ function noise(){
   }
   return noiseBuf;
 }
-function tone(freq, dur, vol, type, glideTo){
+/* ---- shared audio bus: one room reverb and a stereo field for every sound ---- */
+let revBus = null, revTried = false;
+function reverbSend(){
+  const a = audio(); if (!a) return null;
+  if (revTried) return revBus;
+  revTried = true;
+  try {
+    const len = Math.floor(a.sampleRate * 1.7);
+    const ir = a.createBuffer(2, len, a.sampleRate);
+    for (let c = 0; c < 2; c++){
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++){
+        const t = i / len;
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.8) * Math.min(1, i / 90);
+      }
+    }
+    const cv = a.createConvolver(); cv.buffer = ir;
+    const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 260;
+    const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+    const g = a.createGain(); g.gain.value = .85;
+    revBus = a.createGain(); revBus.gain.value = 1;
+    revBus.connect(hp).connect(lp).connect(cv).connect(g).connect(masterGain || a.destination);
+  } catch(e){ revBus = null; }
+  return revBus;
+}
+/* pan -1..1, send 0..1 into the room reverb */
+function busOut(a, node, pan, send){
+  let tail = node;
+  if (pan && a.createStereoPanner){
+    const p = a.createStereoPanner(); p.pan.value = clamp(pan, -1, 1);
+    tail.connect(p); tail = p;
+  }
+  tail.connect(masterGain || a.destination);
+  if (send){
+    const rv = reverbSend();
+    if (rv){ const s = a.createGain(); s.gain.value = send; tail.connect(s).connect(rv); }
+  }
+}
+function tone(freq, dur, vol, type, glideTo, pan, send){
   if (muted) return; const a = audio(); if (!a) return;
   const o = a.createOscillator(), g = a.createGain();
   o.type = type || 'sine'; o.frequency.setValueAtTime(freq, a.currentTime);
-  if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, a.currentTime + dur);
+  if (glideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, glideTo), a.currentTime + dur);
   g.gain.setValueAtTime(vol || .1, a.currentTime);
   g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + dur);
-  o.connect(g).connect(masterGain || a.destination); o.start(); o.stop(a.currentTime + dur + .02);
+  o.connect(g); busOut(a, g, pan, send);
+  o.start(); o.stop(a.currentTime + dur + .02);
 }
-function burst(dur, vol, filtFreq, q){
+function burst(dur, vol, filtFreq, q, pan, send, filtType){
   if (muted) return; const a = audio(); if (!a) return;
   const src = a.createBufferSource(); src.buffer = noise();
-  const bp = a.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = filtFreq || 1800; bp.Q.value = q || 1;
+  const bp = a.createBiquadFilter(); bp.type = filtType || 'lowpass'; bp.frequency.value = filtFreq || 1800; bp.Q.value = q || 1;
   const g = a.createGain();
   g.gain.setValueAtTime(vol || .25, a.currentTime);
   g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + dur);
-  src.connect(bp).connect(g).connect(masterGain || a.destination);
+  src.connect(bp).connect(g); busOut(a, g, pan, send);
   src.start(); src.stop(a.currentTime + dur + .02);
 }
 const sfx = {
+  /* his own pistol: crack, low punch, action tick, then the hall answering */
   shot(){
-    burst(.09, .34, 2600, .8);
-    tone(160, .09, .22, 'square', 60);
-    setTimeout(()=>burst(.14, .12, 900, .6), 12);
-    setTimeout(()=>burst(.30, .055, 520, .5), 40);      /* room tail */
-    setTimeout(()=>burst(.42, .022, 300, .4), 120);
+    if (muted) return;
+    burst(.05, .40, 4200, .9, 0, .28, 'highpass');
+    burst(.13, .27, 1100, 1.0, 0, .18);
+    tone(165, .12, .30, 'square', 52, 0, .10);
+    tone(82, .22, .24, 'sine', 46, 0, .16);
+    setTimeout(()=>burst(.06, .09, 3800, 2.0, .14, .08), 55);
+    setTimeout(()=>burst(.28, .075, 1000, .6, -.18, .50), 90);
+    setTimeout(()=>burst(.55, .05, 420, .4, .22, .70), 200);
   },
-  distant(){ burst(.08, .10, 1200, .8); },
-  hit(){ tone(1250, .05, .13, 'square'); setTimeout(()=>tone(900, .05, .1, 'square'), 45); },
-  kill(){ [880,1170,1560].forEach((f,i)=>setTimeout(()=>tone(f,.12,.12,'triangle'), i*70)); },
-  hurt(){ tone(220, .18, .18, 'sawtooth', 90); },
-  reload(){ tone(420,.05,.09,'square'); setTimeout(()=>tone(300,.06,.09,'square'), 260); setTimeout(()=>tone(520,.05,.09,'square'), 900); },
-  empty(){ tone(180,.05,.1,'square'); },
-  beep(){ tone(760,.1,.12,'sine'); },
-  go(){ tone(1180,.22,.14,'sine'); },
-  end(){ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.3,.12), i*140)); },
+  /* the other player firing, somewhere in the hall */
+  distant(pan){
+    if (muted) return;
+    const p = pan === undefined ? (Math.random() * 1.2 - .6) : clamp(pan, -1, 1);
+    burst(.06, .085, 1500, 1.2, p, .75);
+    tone(130, .13, .05, 'sine', 58, p, .80);
+    setTimeout(()=>burst(.40, .035, 500, .4, -p * .5, .60), 110);
+  },
+  hit(){
+    if (muted) return;
+    tone(1450, .045, .17, 'square', 1150, 0, .12);
+    setTimeout(()=>tone(980, .05, .13, 'square', 860, 0, .12), 42);
+  },
+  kill(){
+    if (muted) return;
+    [880, 1170, 1560].forEach((f, i)=>setTimeout(()=>tone(f, .13, .13, 'triangle', 0, 0, .35), i * 70));
+  },
+  hurt(){
+    if (muted) return;
+    tone(240, .20, .20, 'sawtooth', 88, 0, .20);
+    burst(.16, .10, 700, .8, 0, .20);
+  },
+  /* mag release, mag out, fresh mag in, slide racked */
+  reload(){
+    if (muted) return;
+    tone(520, .035, .10, 'square');
+    burst(.03, .07, 4200, 2.5, .10, .05, 'highpass');
+    setTimeout(()=>{ burst(.08, .07, 2400, 1.4, .10); tone(300, .06, .07, 'square', 220); }, 170);
+    setTimeout(()=>{ burst(.07, .11, 900, 1.1, .10); tone(190, .07, .12, 'sine', 130); burst(.04, .08, 3600, 2.2, .12, .06, 'highpass'); }, 520);
+    setTimeout(()=>{ burst(.10, .09, 3000, 1.8, .12, .08); tone(700, .07, .07, 'square', 460); }, 860);
+    setTimeout(()=>{ burst(.05, .10, 2600, 2.0, .12); tone(260, .05, .09, 'square', 180); }, 1080);
+  },
+  empty(){
+    if (muted) return;
+    tone(210, .04, .11, 'square', 150);
+    burst(.03, .07, 3800, 2.2, 0, .05, 'highpass');
+  },
+  beep(){ tone(760, .1, .12, 'sine', 0, 0, .12); },
+  go(){ tone(1180, .24, .15, 'sine', 0, 0, .20); tone(590, .22, .09, 'triangle', 0, 0, .20); },
+  end(){ [523, 659, 784, 1046].forEach((f, i)=>setTimeout(()=>tone(f, .32, .12, 'sine', 0, 0, .30), i * 140)); },
   /* boots on the floor: concrete, metal grating or sand, depending on the map */
   step(kind, vol){
     if (muted) return;
     const v = vol === undefined ? .085 : vol;
     if (v <= .004) return;
-    if (kind === 'sand'){ burst(.11, v * 1.15, 620, .7); }
-    else if (kind === 'metal'){ burst(.055, v, 2800, 1.3); tone(230, .05, v * .5, 'triangle', 170); }
-    else { burst(.07, v, 1150, .9); tone(140, .045, v * .55, 'sine', 85); }
+    const j = .92 + Math.random() * .18;
+    if (kind === 'sand'){
+      burst(.12, v * 1.1, 620 * j, .7, .06);
+      burst(.05, v * .5, 2400, 1.2, -.04);
+    } else if (kind === 'metal'){
+      burst(.05, v, 2900 * j, 1.4, .05);
+      tone(240 * j, .05, v * .55, 'triangle', 165);
+      burst(.09, v * .35, 900, .8, 0, .12);
+    } else {
+      burst(.07, v, 1200 * j, .9, .05);
+      tone(145 * j, .05, v * .6, 'sine', 86);
+      burst(.04, v * .35, 3400, 1.6, -.05);
+    }
   },
-  /* a round into concrete or steel: short crack plus a ricochet tick */
+  /* a round into concrete or steel: sharp crack plus a ricochet tick */
   impact(){
     if (muted) return;
-    burst(.045, .13, 4200, 2.2);
-    tone(1900, .07, .07, 'square', 700);
-    setTimeout(()=>burst(.09, .05, 900, .8), 18);
+    burst(.045, .14, 4600, 2.0, 0, .10, 'highpass');
+    tone(2100, .09, .075, 'square', 620, 0, .25);
+    setTimeout(()=>burst(.10, .055, 1000, .8, .10, .25), 18);
   }
 };
 
