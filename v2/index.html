@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-build="202701020530">
+<html lang="ar" dir="rtl" data-build="202701020540">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1768,7 +1768,7 @@ new GLTFLoader().load(GLB_URL, (g) => {
         m.metalness = .10;
         if (m.map){ m.map.anisotropy = 8; m.map.needsUpdate = true; }
         if (!m.normalMap){ m.normalMap = CLOTH_N; m.normalScale = new THREE.Vector2(.95, .95); }
-        if (m.color) m.color.setHex(0x9a9585);        // tactical tan, keeps the texture detail
+        if (m.color) m.color.setHex(0xd8d2c4);        // light tint: keeps the uniform's own colours while staying bright
         if (o.name && /visor/i.test(o.name)){
           m.color.setHex(0x2a3340);
           m.emissive = new THREE.Color(0x2f6f8a);
@@ -1831,6 +1831,25 @@ function dressCharacter(){
   const eye = new THREE.Mesh(new THREE.CylinderGeometry(.019, .019, .012, 12), lens);
   eye.rotation.x = Math.PI / 2;
   put('mixamorigHead', eye, 0, .085, -.152);
+  /* helmet shell, chest rig, belt, knee pads and boots: colour separation the flat texture cannot give */
+  const gear = new THREE.MeshStandardMaterial({ color: 0x30352c, roughness: .88, metalness: .10, envMapIntensity: .7 });
+  const gear2 = new THREE.MeshStandardMaterial({ color: 0x424a3a, roughness: .82, metalness: .10, envMapIntensity: .7 });
+  // rounded plate carrier that hugs the torso instead of a slab
+  const rig = bar(.335, .235, .225, .032, .010, gear, 0, .012, -.006);
+  put('mixamorigSpine2', rig, 0, .012, -.006);
+  for (let i = -1; i <= 1; i++){
+    const pou = bar(.082, .098, .052, .014, .005, gear2, 0, 0, 0);
+    put('mixamorigSpine2', pou, i * .100, -.022, -.145);
+  }
+  const belt = bar(.325, .068, .212, .024, .007, gear, 0, 0, 0);
+  put('mixamorigHips', belt, 0, .035, 0);
+  for (const side of ['Right','Left']){
+    const knee = bar(.108, .118, .092, .030, .008, gear2, 0, 0, 0);
+    put('mixamorig'+side+'Leg', knee, 0, -.350, -.048);
+    const boot = bar(.108, .098, .245, .030, .008, gear, 0, 0, 0);
+    put('mixamorig'+side+'Foot', boot, 0, .012, -.048);
+  }
+
   /* short radio antenna behind the right shoulder */
   const ant = new THREE.Mesh(new THREE.CylinderGeometry(.006, .009, .26, 6), dark);
   put('mixamorigSpine2', ant, .17, .18, .13);
